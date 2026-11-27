@@ -150,8 +150,8 @@
         <h2>Locais do frete</h2>
 
         <p>
-          Informe o endereço completo. Isso ajuda a deixar a estimativa mais
-          precisa.
+          Informe só o bairro. O endereço completo a gente combina pelo
+          WhatsApp depois de fechar.
         </p>
 
         <h3 class="section-subtitle">Local de saída</h3>
@@ -165,12 +165,6 @@
           autocomplete="postal-code"
         />
         <p id="origem-status-cep" class="helper-note" aria-live="polite"></p>
-
-        <label for="origem-rua">Rua</label>
-        <input type="text" id="origem-rua" placeholder="Ex.: Rua das Flores" />
-
-        <label for="origem-numero">Número</label>
-        <input type="text" id="origem-numero" placeholder="Ex.: 123" />
 
         <label for="origem-bairro">Bairro</label>
         <input type="text" id="origem-bairro" placeholder="Ex.: Centro" />
@@ -212,16 +206,6 @@
         />
         <p id="destino-status-cep" class="helper-note" aria-live="polite"></p>
 
-        <label for="destino-rua">Rua</label>
-        <input
-          type="text"
-          id="destino-rua"
-          placeholder="Ex.: Avenida Principal"
-        />
-
-        <label for="destino-numero">Número</label>
-        <input type="text" id="destino-numero" placeholder="Ex.: 456" />
-
         <label for="destino-bairro">Bairro</label>
         <input type="text" id="destino-bairro" placeholder="Ex.: Pituba" />
 
@@ -243,8 +227,9 @@
         />
 
         <div class="info-box">
-          O valor gerado é uma estimativa. O orçamento final poderá ser ajustado
-          após a confirmação do endereço completo.
+          O valor gerado é uma estimativa calculada a partir do bairro. O
+          orçamento final poderá ser ajustado após a confirmação do endereço
+          completo pelo WhatsApp.
         </div>
 
         <div class="nav-buttons">

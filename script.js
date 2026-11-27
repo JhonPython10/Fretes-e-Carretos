@@ -289,29 +289,27 @@ function configurarBuscaCep(prefixo) {
       if (dados.erro) {
         if (status)
           status.textContent =
-            'CEP não encontrado. Confira ou preencha o endereço manualmente.';
+            'CEP não encontrado. Confira ou preencha o bairro manualmente.';
         return;
       }
 
-      const rua = document.getElementById(`${prefixo}-rua`);
       const bairro = document.getElementById(`${prefixo}-bairro`);
       const cidade = document.getElementById(`${prefixo}-cidade`);
       const estado = document.getElementById(`${prefixo}-estado`);
 
-      if (rua && dados.logradouro) rua.value = dados.logradouro;
       if (bairro && dados.bairro) bairro.value = dados.bairro;
       if (cidade && dados.localidade) cidade.value = dados.localidade;
       if (estado && dados.uf) estado.value = dados.uf;
 
       if (status) {
         status.textContent =
-          'Endereço preenchido pelo CEP. Informe o número da casa.';
+          'Bairro preenchido pelo CEP. Confira antes de continuar.';
       }
     } catch (erro) {
       console.error('Erro ao consultar ViaCEP:', erro);
       if (status)
         status.textContent =
-          'Não foi possível consultar o CEP. Preencha o endereço manualmente.';
+          'Não foi possível consultar o CEP. Preencha o bairro manualmente.';
     }
   }
 }
@@ -342,20 +340,6 @@ function adicionarParada() {
   autocomplete="postal-code"
 />
 <p id="parada-${numero}-status-cep" class="helper-note" aria-live="polite"></p>
-
-    <label for="parada-${numero}-rua">Rua</label>
-    <input
-      type="text"
-      id="parada-${numero}-rua"
-      placeholder="Ex.: Rua das Flores"
-    />
-
-    <label for="parada-${numero}-numero">Número</label>
-    <input
-      type="text"
-      id="parada-${numero}-numero"
-      placeholder="Ex.: 123"
-    />
 
     <label for="parada-${numero}-bairro">Bairro</label>
     <input
@@ -412,10 +396,6 @@ function obterEnderecosParadas() {
   return [...document.querySelectorAll('.parada-item')].map((parada) => {
     const numero = parada.dataset.parada;
 
-    const rua = document.getElementById(`parada-${numero}-rua`).value.trim();
-    const numeroEndereco = document
-      .getElementById(`parada-${numero}-numero`)
-      .value.trim();
     const bairro = document
       .getElementById(`parada-${numero}-bairro`)
       .value.trim();
@@ -429,17 +409,10 @@ function obterEnderecosParadas() {
 
     return {
       numero,
-      rua,
-      numeroEndereco,
       bairro,
       cidade,
       estado,
-      endereco: [
-        [rua, numeroEndereco].filter(Boolean).join(', '),
-        bairro,
-        cidade,
-        estado,
-      ]
+      endereco: [bairro, cidade, estado]
         .filter(Boolean)
         .join(' — '),
     };
@@ -447,31 +420,23 @@ function obterEnderecosParadas() {
 }
 
 function montarEnderecoMaps(prefixo) {
-  const rua = document.getElementById(`${prefixo}-rua`).value.trim();
-  const numero = document.getElementById(`${prefixo}-numero`).value.trim();
   const bairro = document.getElementById(`${prefixo}-bairro`).value.trim();
   const cidade = document.getElementById(`${prefixo}-cidade`).value.trim();
   const estado = document.getElementById(`${prefixo}-estado`).value.trim();
 
-  if (!rua || !bairro || !cidade || !estado) {
+  if (!bairro || !cidade || !estado) {
     return '';
   }
 
-  const endereco = numero ? `${rua}, ${numero}` : rua;
-
-  return `${endereco}, ${bairro}, ${cidade}, ${estado}, Brasil`;
+  return `${bairro}, ${cidade}, ${estado}, Brasil`;
 }
 
 function montarEnderecoParadaMaps(parada) {
-  if (!parada.rua || !parada.bairro || !parada.cidade || !parada.estado) {
+  if (!parada.bairro || !parada.cidade || !parada.estado) {
     return '';
   }
 
-  const endereco = parada.numeroEndereco
-    ? `${parada.rua}, ${parada.numeroEndereco}`
-    : parada.rua;
-
-  return `${endereco}, ${parada.bairro}, ${parada.cidade}, ${parada.estado}, Brasil`;
+  return `${parada.bairro}, ${parada.cidade}, ${parada.estado}, Brasil`;
 }
 
 async function calcularRotaAutomatica() {
@@ -496,8 +461,8 @@ async function calcularRotaAutomatica() {
   const paradas = obterEnderecosParadas();
 
   const enderecosParadas = paradas
-    .filter((parada) => parada.rua && parada.bairro)
-    .map((parada) => montarEnderecoParadaMaps(parada));
+    .map((parada) => montarEnderecoParadaMaps(parada))
+    .filter(Boolean);
 
   const intermediates = [
     { address: origemEndereco },
@@ -574,44 +539,36 @@ async function calcularRotaAutomatica() {
 }
 
 function validarEtapa4() {
-  const origemRua = document.getElementById('origem-rua').value.trim();
-  const origemBairro = document.getElementById('origem-bairro').value.trim();
-  const destinoRua = document.getElementById('destino-rua').value.trim();
-  const destinoBairro = document.getElementById('destino-bairro').value.trim();
+  const camposObrigatorios = [
+    ['origem-bairro', 'Informe o bairro de saída.'],
+    ['origem-cidade', 'Informe a cidade de saída.'],
+    ['destino-bairro', 'Informe o bairro de destino.'],
+    ['destino-cidade', 'Informe a cidade de destino.'],
+  ];
 
-  if (origemRua === '') {
-    alert('Informe a rua de saída.');
-    document.getElementById('origem-rua').focus();
-    return;
-  }
+  for (const [id, mensagem] of camposObrigatorios) {
+    const campo = document.getElementById(id);
 
-  if (origemBairro === '') {
-    alert('Informe o bairro de saída.');
-    document.getElementById('origem-bairro').focus();
-    return;
-  }
-
-  if (destinoRua === '') {
-    alert('Informe a rua de destino.');
-    document.getElementById('destino-rua').focus();
-    return;
-  }
-
-  if (destinoBairro === '') {
-    alert('Informe o bairro de destino.');
-    document.getElementById('destino-bairro').focus();
-    return;
+    if (campo.value.trim() === '') {
+      alert(mensagem);
+      campo.focus();
+      return;
+    }
   }
 
   const paradas = obterEnderecosParadas();
 
   for (const parada of paradas) {
-    if (!parada.rua || !parada.bairro) {
+    if (!parada.bairro || !parada.cidade) {
       alert(
-        `Preencha a rua e o bairro da parada ${parada.numero}, ou remova essa parada.`,
+        `Preencha o bairro e a cidade da parada ${parada.numero}, ou remova essa parada.`,
       );
 
-      document.getElementById(`parada-${parada.numero}-rua`).focus();
+      document
+        .getElementById(
+          `parada-${parada.numero}-${parada.bairro ? 'cidade' : 'bairro'}`,
+        )
+        .focus();
 
       return;
     }
@@ -636,14 +593,6 @@ function preencherResumo() {
   const telefone = document.getElementById('telefone').value;
   const data = document.getElementById('dataFrete').value;
 
-  const origemRua = document.getElementById('origem-rua').value;
-  const origemNumero = document.getElementById('origem-numero').value;
-  const origemBairro = document.getElementById('origem-bairro').value;
-
-  const destinoRua = document.getElementById('destino-rua').value;
-  const destinoNumero = document.getElementById('destino-numero').value;
-  const destinoBairro = document.getElementById('destino-bairro').value;
-
   document.getElementById('resumo-cliente').innerText =
     `${nome} — WhatsApp: ${telefone}`;
 
@@ -654,17 +603,8 @@ function preencherResumo() {
     document.getElementById('resumo-data').innerText = formatarData(data);
   }
 
-  const origemCompleta = [
-    origemRua,
-    origemNumero ? `, ${origemNumero}` : '',
-    ` — ${origemBairro}`,
-  ].join('');
-
-  const destinoCompleto = [
-    destinoRua,
-    destinoNumero ? `, ${destinoNumero}` : '',
-    ` — ${destinoBairro}`,
-  ].join('');
+  const origemCompleta = montarEndereco('origem');
+  const destinoCompleto = montarEndereco('destino');
 
   const textoParadas = obterEnderecosParadas()
     .map((parada, indice) => `Parada ${indice + 1}: ${parada.endereco}`)
@@ -1190,15 +1130,11 @@ function obterTextoSelecionado(id) {
 }
 
 function montarEndereco(prefixo) {
-  const rua = document.getElementById(`${prefixo}-rua`).value.trim();
-  const numero = document.getElementById(`${prefixo}-numero`).value.trim();
   const bairro = document.getElementById(`${prefixo}-bairro`).value.trim();
   const cidade = document.getElementById(`${prefixo}-cidade`).value.trim();
   const estado = document.getElementById(`${prefixo}-estado`).value.trim();
 
-  const ruaComNumero = [rua, numero].filter(Boolean).join(', ');
-
-  return [ruaComNumero, bairro, cidade, estado].filter(Boolean).join(' — ');
+  return [bairro, cidade, estado].filter(Boolean).join(' — ');
 }
 
 function preencherRevisaoCompleta() {
@@ -1651,16 +1587,13 @@ function montarResumoParaWhatsApp(status, valorTexto) {
   const data = valorCampo('dataFrete');
   const textoData = dataIndefinida || !data ? 'a definir' : formatarData(data);
 
-  // Endereço compacto: "Rua, 12, Bairro, Cidade-UF"
+  // Endereço compacto: "Bairro, Cidade-UF"
   const enderecoCompacto = (prefixo) => {
-    const rua = valorCampo(`${prefixo}-rua`);
-    const numero = valorCampo(`${prefixo}-numero`);
     const bairro = valorCampo(`${prefixo}-bairro`);
     const cidade = valorCampo(`${prefixo}-cidade`);
     const uf = valorCampo(`${prefixo}-estado`);
 
     return [
-      [rua, numero].filter(Boolean).join(', '),
       bairro,
       [cidade, uf].filter(Boolean).join('-'),
     ]
@@ -1698,7 +1631,6 @@ function montarResumoParaWhatsApp(status, valorTexto) {
   const linhasParadas = obterEnderecosParadas().map(
     (parada, indice) =>
       `🔁 Parada ${indice + 1}: ${[
-        [parada.rua, parada.numeroEndereco].filter(Boolean).join(', '),
         parada.bairro,
         [parada.cidade, parada.estado].filter(Boolean).join('-'),
       ]

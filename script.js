@@ -42,7 +42,7 @@ function enviarLead(etapa) {
 }
 
 const ENDERECO_BASE =
-  'Rua 7 de Setembro, 38, Bairro da Paz, Salvador, BA, Brasil';
+  'Praça da Paz Celestial, Bairro da Paz, Salvador, BA, Brasil';
 
 // Substitua pela sua chave real. Não publique este arquivo com a chave preenchida.
 const GOOGLE_MAPS_API_KEY = 'AIzaSyCVOtyZSUV_1bme-3nJd7fepUKCrLDPnkg';

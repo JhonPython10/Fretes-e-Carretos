@@ -1434,6 +1434,19 @@
       const CHAVE_FILA = 'filaPlanilha';
       let enviandoFila = false;
 
+      // NOVO 27/11: senha da planilha. Fica só neste aparelho (memória do navegador),
+      // nunca no código. É pedida uma vez; se a planilha recusar, é pedida de novo.
+      const CHAVE_SENHA = 'senhaPlanilha';
+
+      function obterSenha() {
+        let senha = localStorage.getItem(CHAVE_SENHA) || '';
+        if (!senha) {
+          senha = (prompt('Senha da planilha (digite uma vez neste aparelho):') || '').trim();
+          if (senha) localStorage.setItem(CHAVE_SENHA, senha);
+        }
+        return senha;
+      }
+
       function lerFila() {
         try {
           return JSON.parse(localStorage.getItem(CHAVE_FILA) || '[]');
@@ -1481,12 +1494,18 @@
         try {
           while (lerFila().length > 0) {
             const lote = lerFila().slice(0, 40);
+            const senha = obterSenha(); // NOVO 27/11
+            if (!senha) throw new Error('Sem senha: os fretes continuam na fila');
             const resp = await fetch(URL_APPS_SCRIPT, {
               method: 'POST',
-              body: JSON.stringify({ tipo: 'registro', registros: lote }),
+              body: JSON.stringify({ tipo: 'registro', chave: senha, registros: lote }), // MUDOU: leva a senha
             });
             const resultado = await resp.json();
-            if (!resultado.success) throw new Error(resultado.message);
+            if (!resultado.success) {
+              // NOVO 27/11: senha errada é apagada para ser pedida de novo na próxima tentativa
+              if (resultado.message === 'Chave inválida') localStorage.removeItem(CHAVE_SENHA);
+              throw new Error(resultado.message);
+            }
             // tira da fila só o que foi enviado (se editou de novo no meio, a versão nova fica)
             const enviados = new Set(lote.map((r) => r.id + '|' + r._versao));
             salvarFila(lerFila().filter((r) => !enviados.has(r.id + '|' + r._versao)));
@@ -2233,4 +2252,4 @@
       </button>
     </div>
   </body>
-</html>
+</html>

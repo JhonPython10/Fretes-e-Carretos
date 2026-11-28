@@ -213,16 +213,22 @@
           <div>
             <label>Cliente</label>
             <input id="orCliente" placeholder="Nome do cliente" />
+            <label>Telefone</label>
+            <input id="orTelefone" placeholder="(00) 00000-0000" />
           </div>
           <div>
             <label>Como chegou</label>
             <select id="orCanal">
               <option value="">Não sei</option>
               <option value="Google">Google</option>
+              <option value="Site">Site</option>
+              <option value="Perfil Google">Perfil Google</option>
+              <option value="OLX">OLX</option>
               <option value="Facebook">Facebook</option>
               <option value="Instagram">Instagram</option>
               <option value="Indicação">Indicação</option>
               <option value="Cliente antigo">Cliente antigo</option>
+              <option value="Não identificado">Não identificado</option>
               <option value="Outro">Outro</option>
             </select>
           </div>
@@ -302,10 +308,14 @@
         <select id="canal">
           <option value="">Não informado</option>
           <option value="Google">Google</option>
+          <option value="Site">Site</option>
+          <option value="Perfil Google">Perfil Google</option>
+          <option value="OLX">OLX</option>
           <option value="Facebook">Facebook</option>
           <option value="Instagram">Instagram</option>
           <option value="Indicação">Indicação</option>
           <option value="Cliente antigo">Cliente antigo</option>
+          <option value="Não identificado">Não identificado</option>
           <option value="Outro">Outro</option>
           <option value="WhatsApp">WhatsApp (antigo, trocar)</option>
         </select>
@@ -2001,6 +2011,16 @@
         const nome = pegar('cliente', 'nome');
         if (nome) el('orCliente').value = nome;
 
+        // telefone: só dígitos; tira o 55 do Brasil (557182474239 -> 7182474239)
+        let tel = pegar('telefone', 'whatsapp').replace(/\D/g, '');
+        if (tel.startsWith('55') && (tel.length === 12 || tel.length === 13)) tel = tel.slice(2);
+        el('orTelefone').value = tel;
+
+        // canal: escolhe a opção igual da lista; se não tiver, fica "Não sei"
+        const canal = normalizar(pegar('canal'));
+        const opcaoCanal = [...el('orCanal').options].find((o) => o.value && normalizar(o.value) === canal);
+        el('orCanal').value = opcaoCanal ? opcaoCanal.value : '';
+
         el('orPedagio').value = 0;
         orIdAtual = null;
         el('orResultado').style.display = 'none';
@@ -2040,6 +2060,7 @@
         el('orResumo').value = '';
         el('orForm').style.display = 'none';
         el('orCliente').value = '';
+        el('orTelefone').value = '';
         el('orCanal').value = '';
         itensRapido = [];
         orIdAtual = null;
@@ -2160,7 +2181,7 @@
 
         // preenche o formulário principal com o equivalente do sistema e salva
         el('cliente').value = el('orCliente').value.trim();
-        el('telefone').value = '';
+        el('telefone').value = el('orTelefone').value;
         el('status').value = 'Em Aberto';
         el('canal').value = el('orCanal').value;
         el('origem').value = el('orOrigem').value;
@@ -2215,6 +2236,7 @@
           (longa ? '<br><b style="color:#e65100;">⚠️ Viagem longa: confira pedágio e retorno.</b>' : '');
         el('orResultado').style.display = 'block';
         el('orStatus').textContent = '✅ Salvo como Em Aberto e enviado para a planilha.';
+        guardarRascunho();
       }
 
       function copiarMensagemRapida() {
@@ -2224,7 +2246,84 @@
           .catch(() => alert('Não deu para copiar. Selecione o texto e copie à mão.'));
       }
 
+      // ===== RASCUNHO DA TELA =====
+      // Guarda no navegador o que está preenchido (orçamento rápido e formulário principal),
+      // para não perder nada ao fechar o navegador ou trocar de aplicativo.
+      // Não mexe nos registros salvos: é só uma "foto" da tela.
+      const CHAVE_RASCUNHO = 'rascunhoTelaV1';
+      const CAMPOS_RASCUNHO = [
+        'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orOrigem', 'orLancesO', 'orAcessoO', 'orElevO',
+        'orDestino', 'orLancesD', 'orAcessoD', 'orElevD', 'orAjudantes', 'orData', 'orPedagio', 'orMensagem',
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'destino', 'km', 'transito', 'carga',
+        'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
+        'margemMensagem', 'mensagemWhatsapp',
+      ];
+
+      function guardarRascunho() {
+        try {
+          const campos = {};
+          CAMPOS_RASCUNHO.forEach((id) => {
+            const c = el(id);
+            if (c) campos[id] = c.type === 'checkbox' ? c.checked : c.value;
+          });
+          localStorage.setItem(
+            CHAVE_RASCUNHO,
+            JSON.stringify({
+              campos,
+              itensRapido,
+              orIdAtual,
+              editando,
+              rapidoAberto: el('orcRapido').open,
+              orFormVisivel: el('orForm').style.display === 'block',
+              orResultadoVisivel: el('orResultado').style.display === 'block',
+              orResumoValor: el('orResumoValor').innerHTML,
+              orStatus: el('orStatus').textContent,
+              resultado: el('resultado').innerHTML,
+            }),
+          );
+        } catch (e) {
+          console.error('Rascunho não guardado', e);
+        }
+      }
+
+      function restaurarRascunho() {
+        let r = null;
+        try {
+          r = JSON.parse(localStorage.getItem(CHAVE_RASCUNHO) || 'null');
+        } catch (e) {
+          return;
+        }
+        if (!r) return;
+        Object.entries(r.campos || {}).forEach(([id, v]) => {
+          const c = el(id);
+          if (!c) return;
+          if (c.type === 'checkbox') c.checked = !!v;
+          else c.value = v;
+        });
+        itensRapido = Array.isArray(r.itensRapido) ? r.itensRapido : [];
+        orIdAtual = r.orIdAtual || null;
+        editando = r.editando || null;
+        el('orcRapido').open = !!r.rapidoAberto;
+        el('orForm').style.display = r.orFormVisivel ? 'block' : 'none';
+        el('orResultado').style.display = r.orResultadoVisivel ? 'block' : 'none';
+        el('orResumoValor').innerHTML = r.orResumoValor || '';
+        el('orStatus').textContent = r.orStatus || '';
+        el('resultado').innerHTML = r.resultado || '';
+        renderizarItensRapido();
+      }
+
+      // guarda a cada coisa digitada, escolhida ou clicada, e ao sair da página
+      const guardarDepois = () => setTimeout(guardarRascunho, 0);
+      document.addEventListener('input', guardarDepois);
+      document.addEventListener('change', guardarDepois);
+      document.addEventListener('click', guardarDepois);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') guardarRascunho();
+      });
+      window.addEventListener('pagehide', guardarRascunho);
+
       // Inicialização
+      restaurarRascunho();
       listar();
       enviarFila();
     </script>

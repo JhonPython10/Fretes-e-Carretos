@@ -258,6 +258,8 @@
             <label style="font-size: 13px"><input type="checkbox" id="orElevD" style="width: auto" /> elevador</label>
           </div>
         </div>
+        <label>Paradas <small style="color: #666">(uma por linha ou separadas por ";")</small></label>
+        <textarea id="orParadas" rows="2" placeholder="Ex.: Pituba, Salvador"></textarea>
 
         <div class="grid">
           <div>
@@ -326,11 +328,24 @@
         <label><b>Origem</b></label>
         <input id="origem" placeholder="Cidade/Bairro de origem" />
 
+        <label><b>Paradas</b> <small style="color: #666">(uma por linha ou ";")</small></label>
+        <textarea id="paradas" rows="2" placeholder="Sem paradas"></textarea>
+
         <label><b>Destino</b></label>
         <input id="destino" placeholder="Cidade/Bairro de destino" />
 
         <label><b>KM</b></label>
-        <input type="number" id="km" step="0.01" placeholder="0.00" />
+        <div style="display: flex; gap: 5px">
+          <input type="number" id="km" step="0.01" placeholder="0.00" />
+          <button
+            id="btnRota"
+            onclick="recalcularRota()"
+            style="width: auto; margin-top: 5px; white-space: nowrap"
+            title="Calcula KM e Trânsito: base > origem > paradas > destino > base"
+          >
+            🗺️ Recalcular rota
+          </button>
+        </div>
 
         <label><b>Trânsito (h)</b></label>
         <input type="number" id="transito" step="0.01" placeholder="0.00" />
@@ -729,7 +744,7 @@
 
         el('mensagemWhatsapp').value =
           `${ultimo.cliente}, agradeço pelo contato! 😊\n\n` +
-          `📍 ${ultimo.origem || 'Origem'} → ${ultimo.destino || 'Destino'}\n\n` +
+          `📍 ${[ultimo.origem || 'Origem', ...paradasDoTexto(el('paradas').value), ultimo.destino || 'Destino'].join(' → ')}\n\n` +
           `Orçamento: ${ultimo.codigo}\n\n` +
           `💰 O frete fica em R$ ${valorCheio.toFixed(2)}\n\n` +
           `*Consigo fazer por R$ ${valor.toFixed(2)} pra fecharmos hoje* 🤝\n\n` +
@@ -761,6 +776,7 @@
           canal: el('canal').value || '',
           origem: el('origem').value || '',
           destino: el('destino').value || '',
+          paradas: paradasDoTexto(el('paradas').value).join('; '),
           dataServico: el('dataServico').value || '',
           dataCriacao:
             posicao >= 0
@@ -889,7 +905,7 @@
                   </div>
                 </div>
                 <hr style="border: 0; border-top: 1px solid #eee; margin: 10px 0;">
-                ${o.status === 'Compromisso' ? '' : `📍 ${o.origem || '-'} <br> ➡️ ${o.destino || '-'} <br>`}
+                ${o.status === 'Compromisso' ? '' : `📍 ${o.origem || '-'} <br> ${o.paradas ? String(o.paradas).split(';').map((p) => `🔁 ${p.trim()} <br> `).join('') : ''}➡️ ${o.destino || '-'} <br>`}
                 <div style="margin-top:10px;">
                   ${o.status === 'Compromisso' ? '🗓️' : `💰 <b>R$ ${num(o.valor).toFixed(2)}</b> |`} 📅 ${o.dataServico ? o.dataServico.split('-').reverse().join('/') : o.dataCriacao}
                 </div>
@@ -1075,6 +1091,7 @@
         el('custosAdicionais').value = o.custosAdicionais || 0;
         el('origem').value = o.origem || '';
         el('destino').value = o.destino || '';
+        el('paradas').value = paradasDoTexto(o.paradas || '').join('\n');
         el('dataServico').value = o.dataServico || '';
         el('km').value = o.km;
         el('transito').value = o.transito;
@@ -2024,6 +2041,21 @@
         const opcaoCanal = [...el('orCanal').options].find((o) => o.value && normalizar(o.value) === canal);
         el('orCanal').value = opcaoCanal ? opcaoCanal.value : '';
 
+        // paradas: linha "Paradas: A; B" ou linhas "Parada 1: A", "Parada 2: B" (resumo do site)
+        let paradas = pegar('paradas');
+        if (/^(nenhuma|nenhum|nao|sem|-)$/.test(normalizar(paradas))) paradas = '';
+        const paradasNumeradas = texto
+          .split(/\n/)
+          .map((linha) => linha.match(/parada\s*\d+\s*:\s*(.+)/i))
+          .filter(Boolean)
+          .map((m) => m[1].trim());
+        if (!paradas && paradasNumeradas.length) paradas = paradasNumeradas.join('\n');
+        el('orParadas').value = paradas
+          .split(';')
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .join('\n');
+
         el('orPedagio').value = 0;
         orIdAtual = null;
         el('orResultado').style.display = 'none';
@@ -2064,6 +2096,7 @@
         el('orForm').style.display = 'none';
         el('orCliente').value = '';
         el('orTelefone').value = '';
+        el('orParadas').value = '';
         el('orCanal').value = '';
         itensRapido = [];
         orIdAtual = null;
@@ -2074,7 +2107,45 @@
         return /\b(ba|bahia)\b/i.test(t) ? `${t}, Brasil` : `${t}, BA, Brasil`;
       }
 
-      async function calcularRota(origem, destino) {
+      // texto de paradas (uma por linha ou separadas por ";") -> lista, na ordem
+      function paradasDoTexto(txt) {
+        return String(txt || '')
+          .split(/[;\n]/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+      }
+
+      // paradas do orçamento rápido
+      function listaParadas() {
+        return paradasDoTexto(el('orParadas').value);
+      }
+
+      // formulário principal: recalcula KM e Trânsito com origem, paradas e destino
+      async function recalcularRota() {
+        if (!el('origem').value.trim() || !el('destino').value.trim()) {
+          alert('Informe origem e destino (pelo menos bairro e cidade).');
+          return;
+        }
+        const botao = el('btnRota');
+        botao.disabled = true;
+        botao.textContent = '⏳ Calculando...';
+        try {
+          const rota = await calcularRota(el('origem').value, el('destino').value, paradasDoTexto(el('paradas').value));
+          el('km').value = rota.km;
+          el('transito').value = rota.minutos / 60;
+          calcular();
+          guardarRascunho();
+        } catch (e) {
+          console.error(e);
+          alert('Não foi possível calcular a rota. Confira origem, destino e paradas (bairro e cidade) e a internet.');
+        } finally {
+          botao.disabled = false;
+          botao.textContent = '🗺️ Recalcular rota';
+        }
+      }
+
+      // rota: base > saída > paradas (na ordem) > destino > base
+      async function calcularRota(origem, destino, paradas = []) {
         const resposta = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
           method: 'POST',
           headers: {
@@ -2085,7 +2156,7 @@
           body: JSON.stringify({
             origin: { address: ENDERECO_BASE },
             destination: { address: ENDERECO_BASE },
-            intermediates: [{ address: enderecoParaRota(origem) }, { address: enderecoParaRota(destino) }],
+            intermediates: [origem, ...paradas, destino].map((e) => ({ address: enderecoParaRota(e) })),
             travelMode: 'DRIVE',
             routingPreference: 'TRAFFIC_AWARE',
             units: 'METRIC',
@@ -2169,7 +2240,7 @@
         el('orStatus').textContent = 'Calculando a rota...';
         let rota;
         try {
-          rota = await calcularRota(el('orOrigem').value, el('orDestino').value);
+          rota = await calcularRota(el('orOrigem').value, el('orDestino').value, listaParadas());
         } catch (e) {
           console.error(e);
           el('orStatus').textContent = 'Não foi possível calcular a rota. Confira origem e destino (bairro e cidade) e a internet.';
@@ -2189,6 +2260,7 @@
         el('canal').value = el('orCanal').value;
         el('origem').value = el('orOrigem').value;
         el('destino').value = el('orDestino').value;
+        el('paradas').value = listaParadas().join('\n');
         el('dataServico').value = el('orData').value;
         el('km').value = rota.km;
         el('transito').value = rota.minutos / 60;
@@ -2222,7 +2294,7 @@
           : '👉 Apenas transporte, sem carga e descarga.';
         el('orMensagem').value =
           `${el('orCliente').value.trim()}, agradeço pelo contato! 😊\n\n` +
-          `📍 ${el('orOrigem').value} → ${el('orDestino').value}\n` +
+          `📍 ${[el('orOrigem').value, ...listaParadas(), el('orDestino').value].join(' → ')}\n` +
           `📦 ${itensTexto}\n\n` +
           `Orçamento: ${codigo}\n\n` +
           `💰 O frete fica em R$ ${(valor + margemMsg).toFixed(2)}\n\n` +
@@ -2255,9 +2327,9 @@
       // Não mexe nos registros salvos: é só uma "foto" da tela.
       const CHAVE_RASCUNHO = 'rascunhoTelaV1';
       const CAMPOS_RASCUNHO = [
-        'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orOrigem', 'orLancesO', 'orAcessoO', 'orElevO',
+        'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orOrigem', 'orParadas', 'orLancesO', 'orAcessoO', 'orElevO',
         'orDestino', 'orLancesD', 'orAcessoD', 'orElevD', 'orAjudantes', 'orData', 'orPedagio', 'orMensagem',
-        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'destino', 'km', 'transito', 'carga',
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
         'margemMensagem', 'mensagemWhatsapp',
       ];
@@ -2319,7 +2391,7 @@
       // volta os campos para o valor inicial da página (ex.: Hora Pai 40, Hora Jhon 35)
       // e sai do modo edição. Não apaga nenhum registro salvo.
       const CAMPOS_FORMULARIO = [
-        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'destino', 'km', 'transito', 'carga',
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
         'mensagemWhatsapp',
       ];

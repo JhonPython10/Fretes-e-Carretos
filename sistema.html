@@ -498,6 +498,9 @@
           <button onclick="salvar()" style="background: #2e7d32">
             💾 Salvar Registro
           </button>
+          <button onclick="limparFormulario()" style="background: #666">
+            🧹 Limpar formulário
+          </button>
           <hr />
           <button onclick="exportarBackup()" style="background: #455a64">
             📤 Fazer Backup (JSON)
@@ -2310,6 +2313,33 @@
         el('orStatus').textContent = r.orStatus || '';
         el('resultado').innerHTML = r.resultado || '';
         renderizarItensRapido();
+      }
+
+      // ===== LIMPAR FORMULÁRIO PRINCIPAL =====
+      // volta os campos para o valor inicial da página (ex.: Hora Pai 40, Hora Jhon 35)
+      // e sai do modo edição. Não apaga nenhum registro salvo.
+      const CAMPOS_FORMULARIO = [
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'destino', 'km', 'transito', 'carga',
+        'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
+        'mensagemWhatsapp',
+      ];
+
+      function limparFormulario() {
+        if (!confirm('Limpar o formulário? Os registros salvos não são apagados.')) return;
+        CAMPOS_FORMULARIO.forEach((id) => {
+          const c = el(id);
+          if (!c) return;
+          if (c.tagName === 'SELECT') {
+            const padrao = [...c.options].findIndex((o) => o.defaultSelected);
+            c.selectedIndex = padrao >= 0 ? padrao : 0;
+          } else {
+            c.value = c.defaultValue;
+          }
+        });
+        editando = null;
+        el('resultado').innerHTML = '';
+        guardarRascunho();
+        window.scrollTo({ top: el('cliente').offsetTop - 80, behavior: 'smooth' });
       }
 
       // guarda a cada coisa digitada, escolhida ou clicada, e ao sair da página

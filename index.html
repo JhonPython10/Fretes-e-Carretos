@@ -18,6 +18,19 @@
       gtag('js', new Date());
 
       gtag('config', 'AW-18011704232');
+
+      // NOVO s2-01: Google Analytics 4 (mede cada passo do cliente no site).
+      // Aparelho de teste (?teste=1) vai como "tráfego interno" + modo debug:
+      // aparece no DebugView do GA4, mas o filtro tira dos relatórios.
+      window.GA4_ID = 'G-C4Y1PY88EZ';
+      (function () {
+        var pedido = new URLSearchParams(window.location.search).get('teste');
+        var teste = pedido === '1';
+        try {
+          teste = teste || (pedido !== '0' && localStorage.getItem('aparelhoTeste') === '1');
+        } catch (erro) {}
+        gtag('config', window.GA4_ID, teste ? { traffic_type: 'internal', debug_mode: true } : {});
+      })();
     </script>
 
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />

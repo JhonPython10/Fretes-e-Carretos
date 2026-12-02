@@ -115,6 +115,33 @@ function registrarConversaoOrcamentoAceito() {
   }
 }
 
+// NOVO s2-01: Google Analytics 4 (GA4).
+// Cada passo do cliente vira um "evento" no GA4. Assim dá para ver em que etapa
+// as pessoas desistem. O ID do GA4 fica no index.html (window.GA4_ID).
+// send_to manda só para o GA4 (o Google Ads continua recebendo só a conversão).
+// Nomes usam o número que o cliente VÊ na tela ("Etapa X de 8").
+const EVENTOS_ETAPA_GA4 = {
+  2: 'etapa2_contato',
+  3: 'etapa3_data',
+  4: 'etapa4_endereco',
+  6: 'etapa5_itens',
+  7: 'etapa6_acesso',
+  8: 'etapa7_revisao',
+  9: 'etapa8_estimativa',
+};
+const etapasAvisadasGA4 = new Set(); // cada etapa conta 1 vez por visita
+
+function eventoGA4(nome, parametros = {}) {
+  try {
+    if (typeof gtag !== 'function' || !window.GA4_ID) {
+      return;
+    }
+    gtag('event', nome, { ...parametros, send_to: window.GA4_ID });
+  } catch (erro) {
+    console.error('Erro ao avisar o GA4:', erro);
+  }
+}
+
 function dadosBaseVisita() {
   const ehCelular = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 
@@ -167,15 +194,18 @@ function escolherVeiculo(codigo, botao) {
 
   botao.classList.add('selected');
   enviarVisita({ veiculo: ROTULOS_VEICULO[codigo] });
+  eventoGA4('escolheu_tipo', { tipo_frete: codigo }); // NOVO s2-01
 }
 
 function iniciarCalculadora() {
   enviarVisita({ campo: 'calculadora' });
+  eventoGA4('calc_iniciar'); // NOVO s2-01
   nextStep();
 }
 
 function falarNoWhatsAppAgora() {
   enviarVisita({ campo: 'whatsapp' });
+  eventoGA4('whats_direto'); // NOVO s2-01
 
   const tipo = veiculoEscolhido
     ? ` Preciso de: ${ROTULOS_VEICULO[veiculoEscolhido]}.`
@@ -204,6 +234,12 @@ function showStep(step) {
     `Etapa ${posicao} de ${ETAPAS_VISIVEIS.length}`;
 
   currentStep = step;
+
+  // NOVO s2-01: avisa o GA4 a primeira vez que o cliente chega em cada etapa
+  if (EVENTOS_ETAPA_GA4[step] && !etapasAvisadasGA4.has(step)) {
+    etapasAvisadasGA4.add(step);
+    eventoGA4(EVENTOS_ETAPA_GA4[step]);
+  }
 
   if (step !== 9) {
     pararTimerInatividade();
@@ -1584,6 +1620,12 @@ function exibirEstimativa(dados) {
 
   ultimaEstimativa = dados;
 
+  // NOVO s2-01: cliente viu o valor
+  eventoGA4('estimativa_vista', {
+    value: Math.round(dados.valorEstimado),
+    currency: 'BRL',
+  });
+
   document.getElementById('resultado-estimativa').hidden = false;
   document.getElementById('decisao-estimativa').hidden = false;
   document.getElementById('bloco-desconto').hidden = true;
@@ -1766,6 +1808,7 @@ function mostrarOpcaoDesconto() {
     ultimaEstimativa.valorEstimado * (1 - DESCONTO_NEGOCIACAO);
 
   ultimaEstimativa.valorComDesconto = valorComDesconto;
+  eventoGA4('nao_gostei_valor'); // NOVO s2-01
 
   document.getElementById('est-valor-desconto').textContent =
     formatarMoeda(valorComDesconto);
@@ -1812,6 +1855,13 @@ function aceitarEstimativa(comDesconto) {
   const valor = comDesconto
     ? ultimaEstimativa.valorComDesconto
     : ultimaEstimativa.valorEstimado;
+
+  // NOVO s2-01: aceite (evento principal do GA4)
+  eventoGA4('orcamento_aceito', {
+    com_desconto: comDesconto ? 'sim' : 'nao',
+    value: Math.round(valor),
+    currency: 'BRL',
+  });
 
   const distanciaParaCodigo = Math.round(ultimaEstimativa.distanciaKm);
   const horasParaCodigo = Math.round(ultimaEstimativa.tempoTotalMinutos / 60);
@@ -1862,6 +1912,8 @@ function encerrarAtendimento() {
   if (!ultimaEstimativa) {
     return;
   }
+
+  eventoGA4('orcamento_recusado'); // NOVO s2-01
 
   const mensagem = montarResumoParaWhatsApp(
     'Não aceitou',
@@ -2022,6 +2074,7 @@ function registrarComoInativo() {
 
   inativoRegistrado = true;
   pararTimerInatividade();
+  eventoGA4('saiu_sem_decidir'); // NOVO s2-01
 
   const modal = document.getElementById('modal-inatividade');
   if (modal) {
@@ -2212,6 +2265,7 @@ function restaurarRascunho() {
       preencherRevisaoCompleta();
     }
 
+    eventoGA4('rascunho_retomado'); // NOVO s2-01: voltou e continuou de onde parou
     showStep(etapa);
     mostrarAvisoRascunho();
   } catch (erro) {

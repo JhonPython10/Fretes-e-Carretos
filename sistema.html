@@ -866,6 +866,7 @@
             posicao >= 0
               ? lista[posicao].dataCriacao
               : new Date().toLocaleDateString('pt-BR'),
+          criadoEm: posicao >= 0 ? lista[posicao].criadoEm || criadoEmMs(lista[posicao]) : Date.now(), // NOVO 02/12
           ajudanteJhon: el('ajudanteJhon').value || '0',
           km: el('km').value,
           transito: el('transito').value,
@@ -2569,17 +2570,41 @@
         abrirWhatsApp(el('telefone').value, el('mensagemWhatsapp').value);
       }
 
-      // botão do card: em aberto = mensagem curta perguntando se viu o orçamento;
-      // outros status = só abre a conversa
+      // MUDOU 02/12: hora em que o orçamento foi criado.
+      // Registros novos guardam "criadoEm"; os antigos têm a hora escondida no código (id).
+      function criadoEmMs(o) {
+        if (o.criadoEm) return o.criadoEm;
+        const ms = parseInt(String(o.id || '').slice(1, 9), 36);
+        return ms > 1.7e12 && ms < 4e12 ? ms : 0;
+      }
+
+      // bairro do destino para a mensagem: "Rio Vermelho, Salvador" -> "Rio Vermelho".
+      // Se começar com rua/avenida, usa o pedaço seguinte. Sem destino = vazio.
+      function bairroDestino(o) {
+        const partes = String(o.destino || '').split(/[,>-]/).map((p) => p.trim()).filter(Boolean);
+        const rua = /^(rua|r\.|av|av\.|avenida|travessa|tv|alameda|estrada|rodovia|praça|ladeira)\b/i;
+        const bairro = partes.find((p) => !rua.test(p) && !/\d{2,}/.test(p));
+        return bairro || '';
+      }
+
+      // MUDOU 02/12: mensagem de cobrança escolhida pela idade do orçamento.
+      // Até 24h: pergunta de diagnóstico (valor ou data?) - a resposta vira o motivo da perda.
+      // Depois de 24h: a pergunta do "não" (desistiu?) - a pessoa tende a corrigir.
+      // Outros status = só abre a conversa.
       function abrirConversa(id) {
         const o = lerLista().find((x) => x.id === id);
         if (!o) return;
         const nome = String(o.cliente || '').trim().split(' ')[0];
-        const texto =
-          o.status === 'Em Aberto'
-            ? `Oi, ${nome}! Tudo bem? 😊 Conseguiu ver o orçamento do frete${o.codigo ? ` (${o.codigo})` : ''}? ` +
-              'Se quiser, já reservo a data pra você. Qualquer dúvida, é só me chamar!'
-            : '';
+        const bairro = bairroDestino(o);
+        const frete = bairro ? `o frete pra ${bairro}` : 'o seu frete';
+        const criado = criadoEmMs(o);
+        const mais24h = criado && Date.now() - criado > 24 * 60 * 60 * 1000;
+        let texto = '';
+        if (o.status === 'Em Aberto') {
+          texto = mais24h
+            ? `Oi, ${nome}! Tudo bem? Você desistiu ${bairro ? `do frete pra ${bairro}` : 'do seu frete'}? 🙂`
+            : `Oi, ${nome}! Sobre ${frete}: o que pesou mais pra você, o valor ou a data? Se for um dos dois, vejo se consigo ajustar.`;
+        }
         abrirWhatsApp(o.telefone, texto);
       }
 

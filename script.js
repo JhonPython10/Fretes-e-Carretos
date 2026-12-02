@@ -1830,6 +1830,7 @@ function aceitarEstimativa(comDesconto) {
 
   enviarParaSheets({
     tipo: 'agendado',
+    sessaoId: leadId, // NOVO 02/12 (s1-05): liga o aceite à visita (campanha, palavra, GCLID)
     cliente: document.getElementById('nome').value.trim(),
     telefone: document.getElementById('telefone').value.trim(),
     itens: nomesItens.join(', '),
@@ -1893,6 +1894,7 @@ function enviarRejeicao() {
     method: 'POST',
     body: JSON.stringify({
       tipo: 'rejeicao',
+      sessaoId: leadId, // NOVO 02/12 (s1-05)
       comissaoProprietario: ultimaEstimativa.comissaoProprietario || 0,
       comissaoTotalProprietario:
         ultimaEstimativa.comissaoTotalProprietario || 0,
@@ -2042,6 +2044,7 @@ function registrarComoInativo() {
     keepalive: true,
     body: JSON.stringify({
       tipo: 'inativo',
+      sessaoId: leadId, // NOVO 02/12 (s1-05)
       cliente: document.getElementById('nome').value.trim(),
       telefone: document.getElementById('telefone').value.trim(),
       itens: nomesItens.join(', '),

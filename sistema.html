@@ -817,13 +817,18 @@
         let margemMsg = parseFloat(el('margemMensagem').value) || 0;
         let valorCheio = valor + margemMsg;
 
+        // NOVO 02/12: a linha de ajudantes segue o campo "Ajudantes (Qtd)" (antes era fixa "sem carga e descarga")
+        const linhaAj = aj
+          ? `👷 Com ${aj} ajudante${aj > 1 ? 's' : ''} para carga e descarga.`
+          : '👉 Apenas transporte, sem carga e descarga.';
+
         el('mensagemWhatsapp').value =
           `${ultimo.cliente}, agradeço pelo contato! 😊\n\n` +
           `📍 ${[ultimo.origem || 'Origem', ...paradasDoTexto(el('paradas').value), ultimo.destino || 'Destino'].join(' → ')}\n\n` +
           `Orçamento: ${ultimo.codigo}\n\n` +
           `💰 O frete fica em R$ ${valorCheio.toFixed(2)}\n\n` +
           `*Consigo fazer por R$ ${valor.toFixed(2)} pra fecharmos hoje* 🤝\n\n` +
-          `👉 Apenas transporte, sem carga e descarga.\n\n` +
+          `${linhaAj}\n\n` +
           `Formas de pagamento:\n` +
           `PIX, crédito à vista ou parcelado por aproximação.(+ taxas)`;
       }

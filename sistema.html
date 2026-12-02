@@ -231,6 +231,9 @@
               <option value="Não identificado">Não identificado</option>
               <option value="Outro">Outro</option>
             </select>
+            <!-- NOVO 02/12 (s1-05b): código do orçamento aceito no site (vem no resumo da IA) -->
+            <label>Código do site</label>
+            <input id="orCodigoSite" placeholder="só se o cliente veio do site" />
           </div>
         </div>
 
@@ -882,7 +885,7 @@
 
         // campos do orçamento rápido que não estão no formulário: preserva ao editar
         if (posicao >= 0) {
-          ['codigoOrcamento', 'resumoIA', 'meio', 'itensTexto', 'repassadoPai'].forEach((k) => {
+          ['codigoOrcamento', 'resumoIA', 'meio', 'itensTexto', 'repassadoPai', 'codigoSite'].forEach((k) => {
             if (lista[posicao][k] !== undefined) obj[k] = lista[posicao][k];
           });
         }
@@ -995,7 +998,7 @@
                   ${o.status === 'Compromisso' ? '🗓️' : `💰 <b>R$ ${num(o.valor).toFixed(2)}</b> |`} 📅 ${o.dataServico ? o.dataServico.split('-').reverse().join('/') : o.dataCriacao}
                 </div>
                 ${o.status === 'Perdido' ? `<div style="font-size:13px; color:#c62828; margin-top:4px;">Motivo: ${o.motivoPerda || 'não informado'}</div>` : ''}
-                ${o.codigo && o.status !== 'Compromisso' ? `<small style="color:#888;">Cód. ${o.codigo}${o.meio ? ' · ' + o.meio : ''}</small>` : ''}
+                ${o.codigo && o.status !== 'Compromisso' ? `<small style="color:#888;">Cód. ${o.codigo}${o.meio ? ' · ' + o.meio : ''}</small>` : ''}${o.codigoSite ? `<br><small style="color:#888;">🔗 aceite do site: ${o.codigoSite}</small>` : ''}
                 ${
                   o.status === 'Fechado' && o.dataServico && o.dataServico <= hojeISO()
                     ? `<div style="margin-top:6px; font-size:13px; font-weight:bold; color:${o.repassadoPai ? '#2e7d32' : '#e65100'};">
@@ -2264,6 +2267,15 @@
         const opcaoCanal = [...el('orCanal').options].find((o) => o.value && normalizar(o.value) === canal);
         el('orCanal').value = opcaoCanal ? opcaoCanal.value : '';
 
+        // NOVO 02/12 (s1-05b): código do orçamento feito no site.
+        // Linha "Código do site: 32-3/913060096" (regra da IA) ou "Cód. ..." (mensagem do site colada).
+        // Achou = cliente veio do site: "Como chegou" vira Site se estiver vazio.
+        const padraoCodigo = /\b\d{1,4}-\d{1,3}\/91\d+0096\b/;
+        const codigoSite = (pegar('codigo do site', 'cod do site').match(padraoCodigo) ||
+          texto.match(new RegExp('c[oó]d[^\\n:]*[.:]\\s*(' + padraoCodigo.source + ')', 'i')) || [])[0] || '';
+        el('orCodigoSite').value = (codigoSite.match(padraoCodigo) || [''])[0];
+        if (el('orCodigoSite').value && !el('orCanal').value) el('orCanal').value = 'Site';
+
         // paradas: linha "Paradas: A; B" ou linhas "Parada 1: A", "Parada 2: B" (resumo do site)
         let paradas = pegar('paradas');
         if (/^(nenhuma|nenhum|nao|sem|-)$/.test(normalizar(paradas))) paradas = '';
@@ -2321,6 +2333,7 @@
         el('orTelefone').value = '';
         el('orParadas').value = '';
         el('orCanal').value = '';
+        el('orCodigoSite').value = ''; // NOVO 02/12
         itensRapido = [];
         orIdAtual = null;
       }
@@ -2504,6 +2517,7 @@
             resumoIA: el('orResumo').value,
             meio: 'Conversa',
             itensTexto,
+            codigoSite: el('orCodigoSite').value.trim(), // NOVO 02/12 (s1-05b)
           },
         });
         if (!salvo) return;
@@ -2544,7 +2558,11 @@
         let d = soDigitos(telefone);
         if (d.startsWith('55') && (d.length === 12 || d.length === 13)) d = d.slice(2);
         if (d.length < 10 || d.length > 11) return '';
-        return `https://wa.me/55${d}` + (texto ? `?text=${encodeURIComponent(texto)}` : '');
+        // MUDOU 02/12: o wa.me passa por um redirecionamento que estraga alguns emojis.
+        // No celular, abre direto o aplicativo (whatsapp://); no computador, o WhatsApp Web.
+        const ehCelular = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+        const base = ehCelular ? 'whatsapp://send' : 'https://api.whatsapp.com/send';
+        return `${base}?phone=55${d}` + (texto ? `&text=${encodeURIComponent(texto)}` : '');
       }
 
       function abrirWhatsApp(telefone, texto) {
@@ -2553,7 +2571,9 @@
           alert('Telefone sem DDD ou incompleto. Confira o número (ex.: 71999998888).');
           return;
         }
-        window.open(link, '_blank');
+        // no celular o link abre o aplicativo na mesma aba (aba nova ficaria em branco)
+        if (link.startsWith('whatsapp:')) window.location.href = link;
+        else window.open(link, '_blank');
       }
 
       // orçamento rápido: abre com a mensagem do quadro verde (do jeito que estiver, editada ou não)
@@ -2621,7 +2641,7 @@
       // Não mexe nos registros salvos: é só uma "foto" da tela.
       const CHAVE_RASCUNHO = 'rascunhoTelaV1';
       const CAMPOS_RASCUNHO = [
-        'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orOrigem', 'orParadas', 'orLancesO', 'orAcessoO', 'orElevO',
+        'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orCodigoSite', 'orOrigem', 'orParadas', 'orLancesO', 'orAcessoO', 'orElevO',
         'orDestino', 'orLancesD', 'orAcessoD', 'orElevD', 'orAjudantes', 'orData', 'orPedagio', 'orMensagem',
         'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',

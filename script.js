@@ -1615,16 +1615,18 @@ function formatarMoeda(valor) {
   }).format(valor);
 }
 
-function montarResumoParaWhatsApp(status, valorTexto) {
+// MUDOU 02/12: codigoAceito (opcional) = código do valor aceito (com desconto muda),
+// para a mensagem do WhatsApp ter o MESMO código que vai para a planilha.
+function montarResumoParaWhatsApp(status, valorTexto, codigoAceito) {
   const valorCampo = (id) => document.getElementById(id)?.value.trim() || '';
 
   const nome = valorCampo('nome') || 'Não informado';
   const telefone = valorCampo('telefone') || 'Não informado';
-  const codigo = (
-    document.getElementById('codigo-orcamento')?.textContent || ''
-  )
-    .replace('Código do orçamento:', '')
-    .trim();
+  const codigo =
+    codigoAceito ||
+    (document.getElementById('codigo-orcamento')?.textContent || '')
+      .replace('Código do orçamento:', '')
+      .trim();
 
   const data = valorCampo('dataFrete');
   const textoData = dataIndefinida || !data ? 'a definir' : formatarData(data);
@@ -1820,6 +1822,7 @@ function aceitarEstimativa(comDesconto) {
   const mensagem = montarResumoParaWhatsApp(
     comDesconto ? 'Aceitou com desconto' : 'Aceitou o valor estimado',
     formatarMoeda(valor),
+    codigoCompleto, // MUDOU 02/12: mesmo código do aceite gravado na planilha
   );
 
   const nomesItens = Object.keys(itensSelecionados);

@@ -17,6 +17,15 @@
       }
       gtag('js', new Date());
 
+      // NOVO s2-01c: aparelho de teste marcado como interno ANTES de tudo.
+      // (a tag do Google Ads também manda uma visita ao GA4; sem isto ela ia sem a marca)
+      try {
+        var pedidoTeste = new URLSearchParams(window.location.search).get('teste');
+        if (pedidoTeste === '1' || (pedidoTeste !== '0' && localStorage.getItem('aparelhoTeste') === '1')) {
+          gtag('set', { traffic_type: 'internal' });
+        }
+      } catch (erro) {}
+
       gtag('config', 'AW-18011704232');
 
       // NOVO s2-01: Google Analytics 4 (mede cada passo do cliente no site).

@@ -884,7 +884,7 @@
               htmlLista += `
               <div class="card" style="border-left:4px solid ${o.status === 'Diesel' ? '#ef6c00' : '#00796b'};">
                 <b>${o.status === 'Diesel' ? '⛽ Abastecimento' : '💸 Repasse ao pai'}</b> · R$ ${num(o.valor).toFixed(2)} · ${dataBR(o.dataServico)}
-                ${o.status === 'Diesel' ? `<br><small>${o.repassadoPai ? 'descontado no repasse de ' + dataBR(o.repassadoPai) : 'ainda não descontado'}</small>` : `<br><small>${o.itensTexto || ''}</small>`}
+                ${o.status === 'Diesel' ? `<br><small>${o.repassadoPai ? 'descontado no repasse de ' + dataBR(o.repassadoPai) : 'ainda não descontado'}</small>${o.repassadoPai ? ` <button onclick="desfazerPago('${o.id}')" style="width:auto; display:inline-block; margin:0 0 0 6px; padding:3px 8px; font-size:12px; background:#757575;">↩️ desfazer</button>` : ''}` : `<br><small>${o.itensTexto || ''}</small>`}
                 ${(o.status === 'Diesel' && !o.repassadoPai) || o.status === 'Repasse' ? `<button onclick="excluirO('${o.id}')" class="btn-excluir" style="margin-top:8px; padding:6px;">Excluir</button>` : ''}
               </div>`;
             }
@@ -913,7 +913,8 @@
                 ${
                   o.status === 'Fechado' && o.dataServico && o.dataServico <= hojeISO()
                     ? `<div style="margin-top:6px; font-size:13px; font-weight:bold; color:${o.repassadoPai ? '#2e7d32' : '#e65100'};">
-                    pai: ${o.repassadoPai ? 'pago ' + dataBR(o.repassadoPai) : 'pendente'}</div>`
+                    pai: ${o.repassadoPai ? 'pago ' + dataBR(o.repassadoPai) : 'pendente'}
+                    ${o.repassadoPai ? `<button onclick="desfazerPago('${o.id}')" style="width:auto; display:inline-block; margin:0 0 0 8px; padding:3px 8px; font-size:12px; background:#757575;">↩️ desfazer</button>` : ''}</div>`
                     : ''
                 }
                 ${
@@ -1111,6 +1112,8 @@
       function excluirO(id) {
         let todos = lerLista();
         let removido = todos.find((o) => o.id === id);
+        // CORREÇÃO 01/12: repasse tem exclusão própria (devolve fretes para pendente)
+        if (removido && removido.status === 'Repasse') return excluirRepasse(id);
         // repasse: apaga só o registro do Pix; os fretes continuam marcados como repassados
         const pergunta =
           removido && removido.status === 'Repasse'
@@ -1603,6 +1606,11 @@
       // Custos adicionais (almoço, pedágio...) o cliente pagou e você já gastou: não são do pai.
       const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
       let desmarcadosRepasse = new Set();
+      // CORREÇÃO 01/12: guarda a lista que está na tela e a que foi copiada para o pai.
+      // O botão "Pix feito" só marca como pago se a lista de agora for IGUAL a essa.
+      let repasseMostrado = null; // { chave, total }
+      let repasseCopiado = null; // igual, mas do momento em que copiou a mensagem
+      const chaveRepasse = (itens) => itens.map((o) => o.id).sort().join('|');
 
       const moeda = (v) => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const subtotalFrete = (o) => num(o.valor) - num(o.custoAjud) - num(o.custosAdicionais);
@@ -1706,6 +1714,7 @@
           (totalDiesel ? `-${moeda(totalDiesel)} Diesel\n` : '') +
           `\n${moeda(total)} Total para repasse`;
         el('repasseMensagem').value = texto;
+        repasseMostrado = { chave: chaveRepasse([...fSel, ...dSel]), total: Math.round(total * 100) / 100 };
       }
 
       function marcarAntigosRepassados() {
@@ -1726,6 +1735,7 @@
       }
 
       function copiarRepasse() {
+        repasseCopiado = repasseMostrado;
         navigator.clipboard
           .writeText(el('repasseMensagem').value)
           .then(() => alert('Mensagem copiada!'))
@@ -1744,7 +1754,30 @@
         const comissao = fSel.reduce((t, o) => t + num(o.parteJhon), 0);
         const totalDiesel = dSel.reduce((t, o) => t + num(o.valor), 0);
         const total = subtotal - comissao - totalDiesel;
-        if (!confirm(`Confirmar que o Pix de R$ ${moeda(total)} foi feito ao seu pai?`)) return;
+
+        // CORREÇÃO 01/12: a lista de agora tem que ser a mesma que você viu/copiou.
+        // (antes, se virasse o dia ou entrasse um frete novo, ele era marcado sem aparecer na mensagem)
+        const referencia = repasseCopiado || repasseMostrado;
+        const chaveAgora = chaveRepasse([...fSel, ...dSel]);
+        if (!referencia || referencia.chave !== chaveAgora || Math.abs(referencia.total - total) > 0.005) {
+          repasseCopiado = null;
+          montarRepasse();
+          alert(
+            '⚠️ A lista mudou desde que a mensagem foi montada/copiada ' +
+              '(virou o dia, entrou frete novo ou algo foi editado).\n\n' +
+              'Nada foi marcado. Confira a lista e o total de novo. ' +
+              'Se já mandou a mensagem antiga ao seu pai, desmarque o que não estava nela.',
+          );
+          return;
+        }
+
+        if (total <= 0 && !confirm(`O total deu R$ ${moeda(total)} (zero ou negativo).\nNormalmente o diesel fica para descontar no próximo repasse com fretes.\n\nRegistrar mesmo assim?`)) return;
+
+        const linhasConfirma = [
+          ...fSel.map((o) => `• ${dataBR(o.dataServico).slice(0, 5)} ${o.cliente} · R$ ${moeda(subtotalFrete(o))}`),
+          ...dSel.map((o) => `• ⛽ Diesel ${dataBR(o.dataServico).slice(0, 5)} · -R$ ${moeda(num(o.valor))}`),
+        ].join('\n');
+        if (!confirm(`Marcar como pago ao seu pai:\n\n${linhasConfirma}\n\nTotal: R$ ${moeda(total)}\n\nConfirma que o Pix foi feito?`)) return;
 
         const hoje = hojeISO();
         const ids = new Set([...fSel, ...dSel].map((o) => o.id));
@@ -1767,14 +1800,106 @@
           parteJhon: Math.round(comissao * 100) / 100,
           custosAdicionais: totalDiesel,
           itensTexto: `${fSel.length} frete(s) · subtotal ${moeda(subtotal)} · comissão ${moeda(comissao)} · diesel ${moeda(totalDiesel)}`,
+          // CORREÇÃO 01/12: guarda quais fretes/diesel entraram, para poder desfazer ao excluir
+          fretesIds: [...ids],
         };
         lista.push(repasse);
         mudados.push(repasse);
         localStorage.setItem('orcamentosV3', JSON.stringify(lista));
         listar();
         enfileirar(mudados);
+        repasseCopiado = null;
         alert('Repasse registrado.');
         el('areaRepasse').style.display = 'none';
+      }
+
+      // ===== CORREÇÃO 01/12: EXCLUIR REPASSE DEVOLVE OS FRETES PARA "PENDENTE" =====
+      // Repasse novo: usa a lista guardada (fretesIds).
+      // Repasse antigo (sem lista): sugere os itens marcados como pagos na MESMA data, e você confere.
+      function itensDoRegistroRepasse(rep, lista) {
+        if (Array.isArray(rep.fretesIds)) {
+          return { itens: lista.filter((o) => rep.fretesIds.includes(o.id) && o.repassadoPai), exato: true };
+        }
+        const deOutros = new Set(
+          lista
+            .filter((r) => r.status === 'Repasse' && r.id !== rep.id && Array.isArray(r.fretesIds))
+            .flatMap((r) => r.fretesIds),
+        );
+        return {
+          itens: lista.filter(
+            (o) => (o.status === 'Fechado' || o.status === 'Diesel') && o.repassadoPai === rep.dataServico && !deOutros.has(o.id),
+          ),
+          exato: false,
+        };
+      }
+
+      function excluirRepasse(id) {
+        const todos = lerLista();
+        const rep = todos.find((o) => o.id === id);
+        if (!rep) return;
+        if (!confirm(`Excluir este repasse de R$ ${moeda(num(rep.valor))} (${dataBR(rep.dataServico)})?`)) return;
+
+        const { itens, exato } = itensDoRegistroRepasse(rep, todos);
+        let voltar = [];
+        if (itens.length) {
+          const listaTxt = itens
+            .map((o) => `• ${dataBR(o.dataServico).slice(0, 5)} ${o.status === 'Diesel' ? '⛽ Diesel · -R$ ' + moeda(num(o.valor)) : o.cliente + ' · R$ ' + moeda(subtotalFrete(o))}`)
+            .join('\n');
+          const aviso = exato
+            ? ''
+            : '\n\n(Repasse antigo: o sistema não guardou a lista. Estes são os itens marcados como pagos na mesma data. Confira antes.)';
+          if (
+            confirm(
+              `Devolver estes ${itens.length} item(ns) para "pai: pendente"?\n\n${listaTxt}${aviso}\n\n` +
+                'OK = devolver para pendente\nCancelar = manter como pagos (apaga só o registro do Pix)',
+            )
+          ) {
+            voltar = itens;
+          }
+        }
+
+        const idsVoltar = new Set(voltar.map((o) => o.id));
+        const lista = todos.filter((o) => o.id !== id);
+        const mudados = [];
+        lista.forEach((o) => {
+          if (idsVoltar.has(o.id)) {
+            o.repassadoPai = '';
+            mudados.push(o);
+          }
+        });
+        localStorage.setItem('orcamentosV3', JSON.stringify(lista));
+        // na planilha a linha do repasse não é apagada: fica marcada como Excluído (igual antes)
+        enfileirar([...mudados, { ...rep, status: 'Excluído' }]);
+        if (editando === id) editando = null;
+        listar();
+        if (el('areaRepasse').style.display === 'block') montarRepasse();
+        alert(`Repasse excluído. ${voltar.length} item(ns) voltaram para "pendente".`);
+      }
+
+      // ===== CORREÇÃO 01/12: DESFAZER "PAGO" DE UM FRETE SÓ (controle manual) =====
+      function desfazerPago(id) {
+        const lista = lerLista();
+        const o = lista.find((x) => x.id === id);
+        if (!o || !o.repassadoPai) return;
+        const rep = lista.find((r) => r.status === 'Repasse' && Array.isArray(r.fretesIds) && r.fretesIds.includes(id));
+        if (
+          !confirm(
+            `Voltar "${o.status === 'Diesel' ? 'Diesel' : o.cliente}" (${dataBR(o.dataServico)}) para "pai: pendente"?\n\n` +
+              `O registro do repasse de ${dataBR(o.repassadoPai)} continua com o valor antigo. ` +
+              'Use isto para um item marcado por engano. Se o Pix inteiro estiver errado, prefira excluir o repasse.',
+          )
+        )
+          return;
+        o.repassadoPai = '';
+        const mudados = [o];
+        if (rep) {
+          rep.fretesIds = rep.fretesIds.filter((x) => x !== id);
+          mudados.push(rep);
+        }
+        localStorage.setItem('orcamentosV3', JSON.stringify(lista));
+        listar();
+        enfileirar(mudados);
+        if (el('areaRepasse').style.display === 'block') montarRepasse();
       }
 
       // ===== BOTÕES RÁPIDOS DO CARD: FECHOU / NÃO FECHOU =====

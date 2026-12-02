@@ -972,9 +972,10 @@ const categoriaPesoItens = {
   // Extra pesados — 16 minutos (cadastrar conforme necessidade)
 };
 
-document
-  .getElementById('catalogo-itens')
-  .addEventListener('click', (evento) => {
+// MUDOU s2-09: os botões − e + funcionam na lista da categoria E no resultado
+// da busca, e atualizam o número do item nas duas listas ao mesmo tempo.
+['catalogo-itens', 'resultado-busca'].forEach((idLista) => {
+  document.getElementById(idLista).addEventListener('click', (evento) => {
     const botao = evento.target.closest('.quantity-button');
 
     if (!botao) {
@@ -987,14 +988,13 @@ document
     alterarQuantidade(nomeItem, variacao);
 
     const idSpan = `qtd-${criarIdSeguro(nomeItem)}`;
-    const spanQuantidade = document.getElementById(idSpan);
-
-    if (spanQuantidade) {
+    document.querySelectorAll(`[id="${idSpan}"]`).forEach((spanQuantidade) => {
       spanQuantidade.innerText = itensSelecionados[nomeItem] || 0;
-    }
+    });
 
     atualizarListaSelecionados();
   });
+});
 
 function continuarParaItens() {
   showStep(6);
@@ -1030,48 +1030,117 @@ function mostrarCategoria(categoria) {
   catalogo.appendChild(botaoMudarCategoria);
 
   itens.forEach((nomeItem) => {
-    const quantidadeAtual = itensSelecionados[nomeItem] || 0;
-
-    const itemElement = document.createElement('div');
-    itemElement.className = 'item-card';
-
-    const idSpan = `qtd-${criarIdSeguro(nomeItem)}`;
-
-    itemElement.innerHTML = `
-      <span class="item-name">${nomeItem}</span>
-
-      <div class="quantity-controls">
-        <button
-          type="button"
-          class="quantity-button"
-          data-item="${nomeItem}"
-          data-variacao="-1"
-          aria-label="Diminuir ${nomeItem}"
-        >
-          −
-        </button>
-
-        <span id="${idSpan}">${quantidadeAtual}</span>
-
-        <button
-          type="button"
-          class="quantity-button"
-          data-item="${nomeItem}"
-          data-variacao="1"
-          aria-label="Aumentar ${nomeItem}"
-        >
-          +
-        </button>
-      </div>
-    `;
-
-    catalogo.appendChild(itemElement);
+    catalogo.appendChild(montarCardItem(nomeItem)); // MUDOU s2-09: card em função própria
   });
 
   catalogo.scrollIntoView({
     behavior: 'smooth',
     block: 'start',
   });
+}
+
+// NOVO s2-09: monta o cartão de um item (nome + botões − e +).
+// Usado na lista da categoria e no resultado da busca.
+function montarCardItem(nomeItem) {
+  const quantidadeAtual = itensSelecionados[nomeItem] || 0;
+
+  const itemElement = document.createElement('div');
+  itemElement.className = 'item-card';
+
+  const idSpan = `qtd-${criarIdSeguro(nomeItem)}`;
+
+  itemElement.innerHTML = `
+    <span class="item-name">${nomeItem}</span>
+
+    <div class="quantity-controls">
+      <button
+        type="button"
+        class="quantity-button"
+        data-item="${nomeItem}"
+        data-variacao="-1"
+        aria-label="Diminuir ${nomeItem}"
+      >
+        −
+      </button>
+
+      <span id="${idSpan}">${quantidadeAtual}</span>
+
+      <button
+        type="button"
+        class="quantity-button"
+        data-item="${nomeItem}"
+        data-variacao="1"
+        aria-label="Aumentar ${nomeItem}"
+      >
+        +
+      </button>
+    </div>
+  `;
+
+  return itemElement;
+}
+
+// NOVO s2-09: busca de itens pelo nome, em todas as categorias.
+// Ignora acentos e maiúsculas ("sofa" acha "Sofá"). A partir de 2 letras.
+function textoSemAcento(texto) {
+  return String(texto)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+// lista única com todos os itens (o mesmo item pode estar em 2 categorias)
+const TODOS_OS_ITENS = [...new Set(Object.values(itensCatalogo).flat())].sort(
+  (a, b) => a.localeCompare(b, 'pt-BR'),
+);
+
+let timerBuscaGA4 = null;
+let ultimaBuscaAvisada = '';
+
+function buscarItem(textoDigitado) {
+  const catalogo = document.getElementById('resultado-busca');
+  const termo = textoSemAcento(textoDigitado);
+
+  if (termo.length < 2) {
+    catalogo.innerHTML = '';
+    return;
+  }
+
+  const achados = TODOS_OS_ITENS.filter((nomeItem) =>
+    textoSemAcento(nomeItem).includes(termo),
+  );
+
+  catalogo.innerHTML = '';
+
+  if (achados.length === 0) {
+    const aviso = document.createElement('div');
+    aviso.className = 'busca-sem-resultado';
+    aviso.innerHTML = `
+      <p>Não achamos <strong></strong> na lista.</p>
+      <p>Escolha um item <strong>parecido em tamanho e peso</strong> e escreva o
+      nome real nas observações, mais abaixo.</p>
+      <button type="button" class="btn-secondary" onclick="abrirModalItem()">
+        Como escolher um item parecido
+      </button>
+    `;
+    aviso.querySelector('p strong').textContent = String(textoDigitado).trim();
+    catalogo.appendChild(aviso);
+  } else {
+    achados.forEach((nomeItem) => catalogo.appendChild(montarCardItem(nomeItem)));
+  }
+
+  // GA4: avisa o que foi buscado quando a pessoa para de digitar (1,5 s).
+  // Serve para saber quais itens faltam na lista.
+  clearTimeout(timerBuscaGA4);
+  timerBuscaGA4 = setTimeout(() => {
+    if (termo === ultimaBuscaAvisada) return;
+    ultimaBuscaAvisada = termo;
+    eventoGA4('busca_item', {
+      termo: termo.slice(0, 40),
+      achou: achados.length > 0 ? 'sim' : 'nao',
+    });
+  }, 1500);
 }
 
 function criarIdSeguro(texto) {

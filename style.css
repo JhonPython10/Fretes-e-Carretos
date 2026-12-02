@@ -665,3 +665,27 @@ input[type='number'] {
   text-align: center;
   text-decoration: none;
 }
+
+/* NOVO s2-09: busca de itens pelo nome */
+.busca-item-rotulo {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.busca-item {
+  margin-top: 6px;
+  font-weight: normal;
+}
+
+.busca-sem-resultado {
+  padding: 12px;
+  border: 1px dashed #c9a227;
+  border-radius: 10px;
+  background: #fffbea;
+  color: #333333;
+  font-size: 14px;
+}
+
+.busca-sem-resultado p {
+  margin: 0 0 8px;
+}

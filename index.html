@@ -319,7 +319,20 @@
           de várias categorias.
         </p>
 
-        <h3 class="section-subtitle">Categorias</h3>
+        <!-- NOVO s2-09: busca de itens pelo nome, em todas as categorias -->
+        <label class="busca-item-rotulo">
+          Procure seu item pelo nome
+          <input
+            type="search"
+            class="busca-item"
+            placeholder="Ex.: geladeira, sofá, cimento..."
+            autocomplete="off"
+            oninput="buscarItem(this.value)"
+          />
+        </label>
+        <div id="resultado-busca" class="catalogo-itens"></div>
+
+        <h3 class="section-subtitle">Ou escolha uma categoria</h3>
 
         <div class="category-grid">
           <button

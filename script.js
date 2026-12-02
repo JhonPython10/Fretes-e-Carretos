@@ -35,6 +35,7 @@ function enviarLead(etapa) {
       cliente: nome,
       telefone,
       etapa,
+      ...marcaTeste(), // NOVO 02/12
     }),
   }).catch((erro) => {
     console.error('Erro ao registrar lead:', erro);
@@ -49,6 +50,44 @@ const GOOGLE_MAPS_API_KEY = 'AIzaSyCVOtyZSUV_1bme-3nJd7fepUKCrLDPnkg';
 
 // Visita: origem do clique (Google Ads) e ações da primeira tela
 const parametrosUrl = new URLSearchParams(window.location.search);
+
+// NOVO 02/12 (s1-04): aparelho de teste.
+// Abrir o site UMA vez com ?teste=1 marca este celular/computador como "de teste"
+// (fica guardado no navegador). Daí em diante, neste aparelho: visitas não vão
+// para a planilha, conversão do Google Ads não dispara e orçamentos vão marcados
+// como teste. Para desmarcar: abrir com ?teste=0.
+const MODO_TESTE = (() => {
+  const pedido = parametrosUrl.get('teste');
+  try {
+    if (pedido === '1') localStorage.setItem('aparelhoTeste', '1');
+    if (pedido === '0') localStorage.removeItem('aparelhoTeste');
+    return localStorage.getItem('aparelhoTeste') === '1';
+  } catch (erro) {
+    return pedido === '1'; // navegador sem armazenamento: vale só para esta página
+  }
+})();
+
+// campo extra que vai junto nos envios para a planilha quando é teste
+function marcaTeste() {
+  return MODO_TESTE ? { teste: true } : {};
+}
+
+// aviso pequeno no canto da tela para você saber que está em modo teste
+if (MODO_TESTE) {
+  const mostrarAvisoTeste = () => {
+    const aviso = document.createElement('div');
+    aviso.textContent = '🧪 modo teste';
+    aviso.style.cssText =
+      'position:fixed;left:8px;bottom:8px;z-index:9999;background:#e65100;color:#fff;' +
+      'font:12px sans-serif;padding:4px 8px;border-radius:8px;opacity:.85;pointer-events:none;';
+    document.body.appendChild(aviso);
+  };
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', mostrarAvisoTeste);
+  } else {
+    mostrarAvisoTeste();
+  }
+}
 let veiculoEscolhido = '';
 
 const ROTULOS_VEICULO = {
@@ -63,6 +102,9 @@ const ROTULOS_VEICULO = {
 const CONVERSAO_ORCAMENTO_ACEITO = 'AW-18011704232/ojZUCO3PiZYdEKiX04xD';
 
 function registrarConversaoOrcamentoAceito() {
+  if (MODO_TESTE) {
+    return; // NOVO 02/12: teste não conta conversão no Google Ads
+  }
   try {
     if (typeof gtag !== 'function') {
       return;
@@ -86,8 +128,8 @@ function dadosBaseVisita() {
 }
 
 function enviarVisita(extra = {}) {
-  if (parametrosUrl.get('teste') === '1') {
-    return; // acessos de teste não entram na planilha
+  if (MODO_TESTE) {
+    return; // acessos de teste não entram na planilha (MUDOU 02/12: vale para o aparelho de teste)
   }
 
   fetch(URL_APPS_SCRIPT, {
@@ -1744,7 +1786,7 @@ function gerarCodigoValidacao(valor) {
 function enviarParaSheets(dados) {
   fetch(URL_APPS_SCRIPT, {
     method: 'POST',
-    body: JSON.stringify(dados),
+    body: JSON.stringify({ ...dados, ...marcaTeste() }), // MUDOU 02/12: leva a marca de teste
   })
     .then((resposta) => resposta.json())
     .then((resultado) => {
@@ -1867,6 +1909,7 @@ function enviarRejeicao() {
       custoAjudantes: ultimaEstimativa.custoAjudantes || 0,
       valorOrcado: ultimaEstimativa.valorEstimado,
       codigoOrcamento: codigoCompleto,
+      ...marcaTeste(), // NOVO 02/12
     }),
   })
     .then((resposta) => resposta.json())
@@ -2015,6 +2058,7 @@ function registrarComoInativo() {
       comissaoMotorista: ultimaEstimativa.comissaoMotorista || 0,
       valorOrcado: ultimaEstimativa.valorEstimado,
       codigoOrcamento: codigoCompleto,
+      ...marcaTeste(), // NOVO 02/12
     }),
   })
     .then((resposta) => resposta.json())

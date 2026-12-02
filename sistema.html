@@ -298,13 +298,27 @@
         <input id="telefone" placeholder="(00) 00000-0000" />
 
         <label><b>Status</b></label>
-        <select id="status">
+        <select id="status" onchange="mostrarMotivo()">
           <option value="Em Aberto">Em Aberto</option>
           <option value="Fechado">Fechado</option>
           <option value="Perdido">Perdido</option>
           <option value="Cancelado">Cancelado</option>
           <option value="Compromisso">Compromisso (agenda, sem valor)</option>
         </select>
+
+        <!-- NOVO 02/12 (s1-08): aparece só quando o status é Perdido -->
+        <div id="caixaMotivo" style="display: none">
+          <label><b>Motivo da perda</b></label>
+          <select id="motivoPerda" onchange="mostrarMotivo()">
+            <option value="">Escolha o motivo</option>
+            <option value="Preço">Preço</option>
+            <option value="Data">Data</option>
+            <option value="Sumiu">Sumiu</option>
+            <option value="Fechou com outro">Fechou com outro</option>
+            <option value="Outro">Outro</option>
+          </select>
+          <input id="motivoOutro" placeholder="Qual motivo? (opcional)" style="display: none" />
+        </div>
 
         <label><b>Como chegou</b></label>
         <select id="canal">
@@ -688,6 +702,60 @@
         'Em Aberto': '#1976d2',
       };
 
+      // ===== NOVO 02/12 (s1-04): TESTES FORA DAS CONTAS =====
+      // Final do seu número de testes (71 98247-4239), sem DDD: pega também
+      // os jeitos diferentes de escrever (+55, sem o 9, com traço...).
+      const FINAL_TELEFONE_TESTE = '82474239';
+      const soDigitos = (t) => String(t || '').replace(/\D/g, '');
+      // registro de teste = telefone é o seu. Aparece na lista com 🧪, mas fica fora
+      // dos totais, do painel e do repasse ao pai. Na planilha vai com status "Teste".
+      function ehTeste(o) {
+        return !!o && soDigitos(o.telefone).endsWith(FINAL_TELEFONE_TESTE);
+      }
+
+      // ===== NOVO 02/12 (s1-08): MOTIVO DA PERDA =====
+      const MOTIVOS_PERDA = ['Preço', 'Data', 'Sumiu', 'Fechou com outro', 'Outro'];
+
+      // mostra/esconde a escolha do motivo conforme o status do formulário
+      function mostrarMotivo() {
+        const perdido = el('status').value === 'Perdido';
+        el('caixaMotivo').style.display = perdido ? 'block' : 'none';
+        el('motivoOutro').style.display = perdido && el('motivoPerda').value === 'Outro' ? 'block' : 'none';
+      }
+
+      // lê o motivo escolhido no formulário. "Outro" com texto vira "Outro: texto"
+      function motivoDoFormulario() {
+        const m = el('motivoPerda').value;
+        const extra = el('motivoOutro').value.trim();
+        return m === 'Outro' && extra ? `Outro: ${extra}` : m;
+      }
+
+      // coloca no formulário um motivo salvo (ex.: "Outro: achou caro o ajudante")
+      function motivoNoFormulario(motivo) {
+        const t = String(motivo || '');
+        const base = t.startsWith('Outro') ? 'Outro' : t;
+        el('motivoPerda').value = MOTIVOS_PERDA.includes(base) ? base : '';
+        el('motivoOutro').value = t.startsWith('Outro: ') ? t.slice(7) : '';
+        mostrarMotivo();
+      }
+
+      // pergunta o motivo no botão "Não fechou". Devolve null se cancelar.
+      function perguntarMotivo(cliente) {
+        const lista = MOTIVOS_PERDA.map((m, i) => `${i + 1} - ${m}`).join('\n');
+        while (true) {
+          const resp = prompt(`Por que "${cliente}" não fechou? Digite o número:\n\n${lista}`);
+          if (resp === null) return null;
+          const n = parseInt(resp.trim(), 10);
+          if (n >= 1 && n <= MOTIVOS_PERDA.length) {
+            const motivo = MOTIVOS_PERDA[n - 1];
+            if (motivo !== 'Outro') return motivo;
+            const extra = (prompt('Qual motivo? (opcional, pode deixar em branco)') || '').trim();
+            return extra ? `Outro: ${extra}` : 'Outro';
+          }
+          alert(`Digite um número de 1 a ${MOTIVOS_PERDA.length}.`);
+        }
+      }
+
       // ===== CÁLCULO =====
       function calcular() {
         let km = parseFloat(el('km').value) || 0;
@@ -768,12 +836,24 @@
         let posicao =
           editando !== null ? lista.findIndex((o) => o.id === editando) : -1;
 
+        // NOVO 02/12 (s1-08): virou Perdido agora? então o motivo é obrigatório
+        const statusNovo = el('status').value || 'Em Aberto';
+        const statusAntes = posicao >= 0 ? lista[posicao].status : '';
+        const motivo = statusNovo === 'Perdido' ? motivoDoFormulario() : '';
+        if (statusNovo === 'Perdido' && !motivo && statusAntes !== 'Perdido') {
+          alert('Escolha o motivo da perda antes de salvar.');
+          mostrarMotivo();
+          el('motivoPerda').focus();
+          return null;
+        }
+
         let obj = {
           id: posicao >= 0 ? editando : novoId(),
           cliente: el('cliente').value || '',
           telefone: el('telefone').value || '',
           status: el('status').value || 'Em Aberto',
           canal: el('canal').value || '',
+          motivoPerda: motivo, // NOVO 02/12 (s1-08): vazio quando não é Perdido
           origem: el('origem').value || '',
           destino: el('destino').value || '',
           paradas: paradasDoTexto(el('paradas').value).join('; '),
@@ -892,12 +972,12 @@
           }
 
           if (atendeFiltro) {
-            if (o.status !== 'Compromisso') totalGeralFiltrado += num(o.valor);
+            if (o.status !== 'Compromisso' && !ehTeste(o)) totalGeralFiltrado += num(o.valor); // MUDOU 02/12: teste fora
             htmlLista += `
               <div class="card">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
                   <div>
-                    <b style="font-size:18px;">${o.cliente}</b><br>
+                    <b style="font-size:18px;">${o.cliente}</b>${ehTeste(o) ? ' <span style="background:#fff3e0; color:#e65100; font-size:12px; padding:2px 6px; border-radius:8px;">🧪 TESTE</span>' : ''}<br>
                     <small>${o.telefone || ''}${o.canal ? ' · ' + o.canal : ''}</small>
                   </div>
                   <div style="background:${CORES_STATUS[o.status] || '#1976d2'}; color:white; padding:6px 12px; border-radius:20px; font-size:12px; font-weight:bold;">
@@ -909,6 +989,7 @@
                 <div style="margin-top:10px;">
                   ${o.status === 'Compromisso' ? '🗓️' : `💰 <b>R$ ${num(o.valor).toFixed(2)}</b> |`} 📅 ${o.dataServico ? o.dataServico.split('-').reverse().join('/') : o.dataCriacao}
                 </div>
+                ${o.status === 'Perdido' ? `<div style="font-size:13px; color:#c62828; margin-top:4px;">Motivo: ${o.motivoPerda || 'não informado'}</div>` : ''}
                 ${o.codigo && o.status !== 'Compromisso' ? `<small style="color:#888;">Cód. ${o.codigo}${o.meio ? ' · ' + o.meio : ''}</small>` : ''}
                 ${
                   o.status === 'Fechado' && o.dataServico && o.dataServico <= hojeISO()
@@ -932,6 +1013,9 @@
               </div>
             `;
           }
+
+          // NOVO 02/12 (s1-04): teste aparece na lista, mas não entra na agenda nem nas contas
+          if (ehTeste(o)) return;
 
           // Compromissos: só agenda, fora do financeiro
           if (o.status === 'Compromisso') {
@@ -1045,7 +1129,7 @@
               <small>EM ABERTO (TOTAL)</small>  
 
               <b style="font-size:22px; color:#f57f17;">R$ ${abertosTotal.toFixed(2)}</b>
-              <span style="font-size:12px; color:#666;">(${listaDados.filter((o) => o.status === 'Em Aberto').length} orçamentos)</span>
+              <span style="font-size:12px; color:#666;">(${listaDados.filter((o) => o.status === 'Em Aberto' && !ehTeste(o)).length} orçamentos)</span>
             </div>
 
           </div>
@@ -1087,6 +1171,7 @@
         el('cliente').value = o.cliente;
         el('telefone').value = o.telefone || '';
         el('status').value = o.status;
+        motivoNoFormulario(o.motivoPerda); // NOVO 02/12
         el('canal').value = o.canal || '';
         el('ajudanteJhon').value = o.ajudanteJhon || 0;
         el('custosAdicionais').value = o.custosAdicionais || 0;
@@ -1618,7 +1703,7 @@
       function fretesPendentesPai(lista) {
         const hoje = hojeISO();
         return lista.filter(
-          (o) => o.status === 'Fechado' && o.dataServico && o.dataServico <= hoje && !o.repassadoPai,
+          (o) => o.status === 'Fechado' && o.dataServico && o.dataServico <= hoje && !o.repassadoPai && !ehTeste(o), // MUDOU 02/12: teste fora
         );
       }
 
@@ -1723,7 +1808,7 @@
         const lista = lerLista();
         const mudados = [];
         lista.forEach((o) => {
-          if (o.status === 'Fechado' && o.dataServico && o.dataServico < desde && !o.repassadoPai) {
+          if (o.status === 'Fechado' && o.dataServico && o.dataServico < desde && !o.repassadoPai && !ehTeste(o)) {
             o.repassadoPai = desde;
             mudados.push(o);
           }
@@ -1918,8 +2003,15 @@
             return;
           }
           o.dataServico = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-        } else if (!confirm(`Marcar "${o.cliente}" como não fechado (Perdido)?`)) {
-          return;
+        }
+
+        // NOVO 02/12 (s1-08): "Não fechou" pede o motivo (cancelar = não muda nada)
+        if (novoStatus === 'Perdido') {
+          const motivo = perguntarMotivo(o.cliente);
+          if (motivo === null) return;
+          o.motivoPerda = motivo;
+        } else {
+          o.motivoPerda = '';
         }
 
         o.status = novoStatus;
@@ -2156,7 +2248,7 @@
         const nome = pegar('cliente', 'nome');
         if (nome) el('orCliente').value = nome;
 
-        // telefone: só dígitos; tira o 55 do Brasil (557182474239 -> 7182474239)
+        // telefone: só dígitos; tira o 55 do Brasil (5571999998888 -> 71999998888)
         let tel = pegar('telefone', 'whatsapp').replace(/\D/g, '');
         if (tel.startsWith('55') && (tel.length === 12 || tel.length === 13)) tel = tel.slice(2);
         el('orTelefone').value = tel;
@@ -2456,7 +2548,7 @@
         'orDestino', 'orLancesD', 'orAcessoD', 'orElevD', 'orAjudantes', 'orData', 'orPedagio', 'orMensagem',
         'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
-        'margemMensagem', 'mensagemWhatsapp',
+        'margemMensagem', 'mensagemWhatsapp', 'motivoPerda', 'motivoOutro',
       ];
 
       function guardarRascunho() {
@@ -2510,6 +2602,7 @@
         el('orStatus').textContent = r.orStatus || '';
         el('resultado').innerHTML = r.resultado || '';
         renderizarItensRapido();
+        mostrarMotivo(); // NOVO 02/12
       }
 
       // ===== LIMPAR FORMULÁRIO PRINCIPAL =====
@@ -2518,7 +2611,7 @@
       const CAMPOS_FORMULARIO = [
         'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
-        'mensagemWhatsapp',
+        'mensagemWhatsapp', 'motivoPerda', 'motivoOutro',
       ];
 
       function limparFormulario() {
@@ -2535,6 +2628,7 @@
         });
         editando = null;
         el('resultado').innerHTML = '';
+        mostrarMotivo(); // NOVO 02/12
         guardarRascunho();
         window.scrollTo({ top: el('cliente').offsetTop - 80, behavior: 'smooth' });
       }

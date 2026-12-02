@@ -285,6 +285,7 @@
           <div id="orResumoValor"></div>
           <textarea id="orMensagem" rows="11" style="margin-top: 8px"></textarea>
           <button onclick="copiarMensagemRapida()" style="background: #25d366">📋 Copiar mensagem</button>
+          <button onclick="abrirWhatsRapido()" style="background: #075e54">📲 Abrir no WhatsApp do cliente</button>
         </div>
       </div>
     </details>
@@ -568,6 +569,9 @@
       ></textarea>
       <button onclick="copiarMensagem()" style="background: #25d366">
         📋 Copiar para WhatsApp
+      </button>
+      <button onclick="abrirWhatsFormulario()" style="background: #075e54">
+        📲 Abrir no WhatsApp do cliente
       </button>
     </div>
 
@@ -1006,6 +1010,7 @@
                 </div>`
                     : ''
                 }
+                ${linkWhatsApp(o.telefone) ? `<button onclick="abrirConversa('${o.id}')" style="margin-top:10px; background:#075e54;">📲 ${o.status === 'Em Aberto' ? 'Cobrar resposta no WhatsApp' : 'Abrir conversa no WhatsApp'}</button>` : ''}
                 <div style="display:flex; gap:10px; margin-top:10px;">
                   <button onclick="editar('${o.id}')" style="flex:1;">Editar</button>
                   <button onclick="excluirO('${o.id}')" class="btn-excluir" style="flex:1;">Excluir</button>
@@ -2529,6 +2534,53 @@
         el('orResultado').style.display = 'block';
         el('orStatus').textContent = '✅ Salvo como Em Aberto e enviado para a planilha.';
         guardarRascunho();
+      }
+
+      // ===== NOVO 02/12 (s1-14): ABRIR A CONVERSA DO CLIENTE NO WHATSAPP =====
+      // Monta o link wa.me (abre a conversa do número, com o texto já escrito).
+      // Você só revisa e toca em enviar. Telefone sem DDD ou curto = sem botão.
+      function linkWhatsApp(telefone, texto) {
+        let d = soDigitos(telefone);
+        if (d.startsWith('55') && (d.length === 12 || d.length === 13)) d = d.slice(2);
+        if (d.length < 10 || d.length > 11) return '';
+        return `https://wa.me/55${d}` + (texto ? `?text=${encodeURIComponent(texto)}` : '');
+      }
+
+      function abrirWhatsApp(telefone, texto) {
+        const link = linkWhatsApp(telefone, texto);
+        if (!link) {
+          alert('Telefone sem DDD ou incompleto. Confira o número (ex.: 71999998888).');
+          return;
+        }
+        window.open(link, '_blank');
+      }
+
+      // orçamento rápido: abre com a mensagem do quadro verde (do jeito que estiver, editada ou não)
+      function abrirWhatsRapido() {
+        abrirWhatsApp(el('orTelefone').value, el('orMensagem').value);
+      }
+
+      // formulário principal: abre com a mensagem do "Gerador de Mensagem WhatsApp"
+      function abrirWhatsFormulario() {
+        if (!el('mensagemWhatsapp').value) {
+          alert('Calcule um orçamento primeiro!');
+          return;
+        }
+        abrirWhatsApp(el('telefone').value, el('mensagemWhatsapp').value);
+      }
+
+      // botão do card: em aberto = mensagem curta perguntando se viu o orçamento;
+      // outros status = só abre a conversa
+      function abrirConversa(id) {
+        const o = lerLista().find((x) => x.id === id);
+        if (!o) return;
+        const nome = String(o.cliente || '').trim().split(' ')[0];
+        const texto =
+          o.status === 'Em Aberto'
+            ? `Oi, ${nome}! Tudo bem? 😊 Conseguiu ver o orçamento do frete${o.codigo ? ` (${o.codigo})` : ''}? ` +
+              'Se quiser, já reservo a data pra você. Qualquer dúvida, é só me chamar!'
+            : '';
+        abrirWhatsApp(o.telefone, texto);
       }
 
       function copiarMensagemRapida() {

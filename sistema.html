@@ -890,7 +890,7 @@
 
         // campos do orçamento rápido que não estão no formulário: preserva ao editar
         if (posicao >= 0) {
-          ['codigoOrcamento', 'resumoIA', 'meio', 'itensTexto', 'repassadoPai', 'codigoSite'].forEach((k) => {
+          ['codigoOrcamento', 'resumoIA', 'meio', 'itensTexto', 'repassadoPai', 'codigoSite', 'itensSugeridos'].forEach((k) => { // MUDOU s2-10: + itensSugeridos
             if (lista[posicao][k] !== undefined) obj[k] = lista[posicao][k];
           });
         }
@@ -2326,6 +2326,24 @@
           .join('');
       }
 
+      // NOVO s2-10: itens que o catálogo não conhecia (Novo) ou que você trocou de
+      // categoria (Correção). Usa a categoria FINAL, do momento de salvar.
+      // Vai junto com o orçamento para a aba "Itens sugeridos" da planilha.
+      function listarItensSugeridos() {
+        const lista = [];
+        itensRapido.forEach((it) => {
+          const nome = String(it.nome || '').trim();
+          if (!nome || !it.categoria) return;
+          const doSistema = it.catalogo ? CATALOGO[it.catalogo] || '' : '';
+          if (!it.catalogo) {
+            lista.push({ nome, tipo: 'novo', categoriaSistema: '', categoriaEscolhida: it.categoria });
+          } else if (doSistema && doSistema !== it.categoria) {
+            lista.push({ nome, tipo: 'correcao', categoriaSistema: doSistema, categoriaEscolhida: it.categoria });
+          }
+        });
+        return lista;
+      }
+
       function adicionarItemRapido() {
         itensRapido.push({ qtd: 1, nome: '', categoria: '', alerta: 'Escolha a categoria' });
         renderizarItensRapido();
@@ -2523,6 +2541,7 @@
             meio: 'Conversa',
             itensTexto,
             codigoSite: el('orCodigoSite').value.trim(), // NOVO 02/12 (s1-05b)
+            itensSugeridos: listarItensSugeridos(), // NOVO s2-10
           },
         });
         if (!salvo) return;

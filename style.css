@@ -689,3 +689,9 @@ input[type='number'] {
 .busca-sem-resultado p {
   margin: 0 0 8px;
 }
+
+/* NOVO s2-10: botões do aviso "não achamos" */
+.busca-sem-resultado button {
+  width: 100%;
+  margin-top: 6px;
+}

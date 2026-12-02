@@ -1116,15 +1116,21 @@ function buscarItem(textoDigitado) {
   if (achados.length === 0) {
     const aviso = document.createElement('div');
     aviso.className = 'busca-sem-resultado';
+    // MUDOU s2-10: botão que já escreve o nome do item nas observações
     aviso.innerHTML = `
       <p>Não achamos <strong></strong> na lista.</p>
-      <p>Escolha um item <strong>parecido em tamanho e peso</strong> e escreva o
-      nome real nas observações, mais abaixo.</p>
+      <p>Escolha um item <strong>parecido em tamanho e peso</strong> e deixe o
+      nome real nas observações.</p>
+      <button type="button" class="btn-primary busca-anotar"></button>
       <button type="button" class="btn-secondary" onclick="abrirModalItem()">
         Como escolher um item parecido
       </button>
     `;
-    aviso.querySelector('p strong').textContent = String(textoDigitado).trim();
+    const nomeDigitado = String(textoDigitado).trim();
+    aviso.querySelector('p strong').textContent = nomeDigitado;
+    const botaoAnotar = aviso.querySelector('.busca-anotar');
+    botaoAnotar.textContent = `Adicionar "${nomeDigitado}" nas observações`;
+    botaoAnotar.addEventListener('click', () => anotarItemNasObservacoes(nomeDigitado, botaoAnotar));
     catalogo.appendChild(aviso);
   } else {
     achados.forEach((nomeItem) => catalogo.appendChild(montarCardItem(nomeItem)));
@@ -1140,7 +1146,50 @@ function buscarItem(textoDigitado) {
       termo: termo.slice(0, 40),
       achou: achados.length > 0 ? 'sim' : 'nao',
     });
+    if (achados.length === 0) enviarItemSugerido(textoDigitado); // NOVO s2-10
   }, 1500);
+}
+
+// NOVO s2-10: busca sem resultado vai para a aba "Itens sugeridos" da planilha.
+// Só a partir de 3 letras e 1 vez por item em cada visita.
+const itensSugeridosEnviados = new Set();
+
+function enviarItemSugerido(textoDigitado) {
+  const item = String(textoDigitado).trim().slice(0, 60);
+  const chave = textoSemAcento(item);
+  if (chave.length < 3 || itensSugeridosEnviados.has(chave)) return;
+  itensSugeridosEnviados.add(chave);
+
+  fetch(URL_APPS_SCRIPT, {
+    method: 'POST',
+    keepalive: true,
+    body: JSON.stringify({
+      tipo: 'item_sugerido',
+      sessaoId: leadId,
+      item,
+      ...marcaTeste(),
+    }),
+  }).catch((erro) => {
+    console.error('Erro ao registrar item sugerido:', erro);
+  });
+}
+
+// NOVO s2-10: escreve o nome do item nas observações (sem repetir)
+function anotarItemNasObservacoes(nomeItem, botao) {
+  const campo = document.getElementById('observacoes-itens');
+  const atual = campo.value.trim();
+  const jaTem = textoSemAcento(atual).includes(textoSemAcento(nomeItem));
+
+  if (!jaTem) {
+    campo.value = atual ? `${atual}; ${nomeItem}` : nomeItem;
+    campo.dispatchEvent(new Event('input', { bubbles: true })); // guarda no rascunho
+  }
+
+  enviarItemSugerido(nomeItem);
+  eventoGA4('item_anotado', { termo: textoSemAcento(nomeItem).slice(0, 40) });
+
+  botao.textContent = '✓ Anotado nas observações';
+  botao.disabled = true;
 }
 
 function criarIdSeguro(texto) {

@@ -136,7 +136,9 @@ function eventoGA4(nome, parametros = {}) {
     if (typeof gtag !== 'function' || !window.GA4_ID) {
       return;
     }
-    gtag('event', nome, { ...parametros, send_to: window.GA4_ID });
+    // MUDOU s2-01b: aparelho de teste vai marcado em cada evento (interno + debug)
+    const marcaTesteGA4 = MODO_TESTE ? { traffic_type: 'internal', debug_mode: true } : {};
+    gtag('event', nome, { ...parametros, ...marcaTesteGA4, send_to: window.GA4_ID });
   } catch (erro) {
     console.error('Erro ao avisar o GA4:', erro);
   }

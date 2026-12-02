@@ -29,7 +29,19 @@
         try {
           teste = teste || (pedido !== '0' && localStorage.getItem('aparelhoTeste') === '1');
         } catch (erro) {}
-        gtag('config', window.GA4_ID, teste ? { traffic_type: 'internal', debug_mode: true } : {});
+        if (teste) {
+          // MUDOU s2-01b: em teste, marca tudo como interno e manda a visita em modo debug
+          // (o GA4 ignorava esses dados quando iam só no config)
+          gtag('set', { traffic_type: 'internal' });
+          gtag('config', window.GA4_ID, { send_page_view: false });
+          gtag('event', 'page_view', {
+            send_to: window.GA4_ID,
+            traffic_type: 'internal',
+            debug_mode: true,
+          });
+        } else {
+          gtag('config', window.GA4_ID);
+        }
       })();
     </script>
 

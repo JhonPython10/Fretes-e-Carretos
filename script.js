@@ -411,16 +411,6 @@ function adicionarParada() {
     <hr />
     <h3 class="section-subtitle">Parada ${numero}</h3>
 
-    <label for="parada-${numero}-cep">CEP (opcional)</label>
-<input
-  type="text"
-  id="parada-${numero}-cep"
-  placeholder="Ex.: 40000-000"
-  inputmode="numeric"
-  autocomplete="postal-code"
-/>
-<p id="parada-${numero}-status-cep" class="helper-note" aria-live="polite"></p>
-
     <label for="parada-${numero}-bairro">Bairro</label>
     <input
       type="text"
@@ -1929,6 +1919,7 @@ function mostrarOpcaoDesconto() {
 
   ultimaEstimativa.valorComDesconto = valorComDesconto;
   eventoGA4('nao_gostei_valor'); // NOVO s2-01
+  enviarVisita({ campo: 'desconto' }); // NOVO s3-09: planilha Visitas coluna N = pediu desconto
 
   document.getElementById('est-valor-desconto').textContent =
     formatarMoeda(valorComDesconto);

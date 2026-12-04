@@ -2646,8 +2646,8 @@
         let texto = '';
         if (o.status === 'Em Aberto') {
           texto = mais24h
-            ? `Oi, ${nome}! Tudo bem? Você desistiu ${bairro ? `do frete pra ${bairro}` : 'do seu frete'}? 🙂`
-            : `Oi, ${nome}! Sobre ${frete}: o que pesou mais pra você, o valor ou a data? Se for um dos dois, vejo se consigo ajustar.`;
+            ? `Oi, ${nome}! Tudo bem?\n\nVocê desistiu ${bairro ? `do frete pra ${bairro}` : 'do seu frete'}? 🙂`
+            : `Oi, ${nome}!\n\nSobre ${frete}: o que pesou mais pra você, o valor ou a data? Se for um dos dois, vejo se consigo ajustar.`;
         }
         abrirWhatsApp(o.telefone, texto);
       }

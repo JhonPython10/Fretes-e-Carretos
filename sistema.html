@@ -815,22 +815,39 @@
         `;
 
         let margemMsg = parseFloat(el('margemMensagem').value) || 0;
-        let valorCheio = valor + margemMsg;
 
-        // NOVO 02/12: a linha de ajudantes segue o campo "Ajudantes (Qtd)" (antes era fixa "sem carga e descarga")
-        const linhaAj = aj
-          ? `👷 Com ${aj} ajudante${aj > 1 ? 's' : ''} para carga e descarga.`
+        // MUDOU ex-06: mesma mensagem do orçamento rápido (função única montarMensagemOrcamento)
+        const registro = editando !== null ? lerLista().find((o) => o.id === editando) : null;
+        el('mensagemWhatsapp').value = montarMensagemOrcamento({
+          cliente: ultimo.cliente,
+          trajeto: [ultimo.origem || 'Origem', ...paradasDoTexto(el('paradas').value), ultimo.destino || 'Destino'],
+          itens: registro ? registro.itensTexto : '',
+          codigo: ultimo.codigo,
+          valor,
+          margemMsg,
+          ajudantes: aj,
+        });
+      }
+
+      // NOVO ex-06: UMA mensagem de orçamento para o formulário e para o orçamento rápido (resumo da IA).
+      // Mudou o texto? Muda só aqui e as duas rotas mudam juntas.
+      function montarMensagemOrcamento({ cliente, trajeto, itens, codigo, valor, margemMsg, ajudantes, pedagio }) {
+        const linhaAj = ajudantes
+          ? `👷 Com ${ajudantes} ajudante${ajudantes > 1 ? 's' : ''} para carga e descarga.`
           : '👉 Apenas transporte, sem carga e descarga.';
-
-        el('mensagemWhatsapp').value =
-          `${ultimo.cliente}, agradeço pelo contato! 😊\n\n` +
-          `📍 ${[ultimo.origem || 'Origem', ...paradasDoTexto(el('paradas').value), ultimo.destino || 'Destino'].join(' → ')}\n\n` +
-          `Orçamento: ${ultimo.codigo}\n\n` +
-          `💰 O frete fica em R$ ${valorCheio.toFixed(2)}\n\n` +
+        return (
+          `${cliente}, agradeço pelo contato! 😊\n\n` +
+          `📍 ${trajeto.join(' → ')}\n` +
+          (itens ? `📦 ${itens}\n` : '') +
+          `\n` +
+          `Orçamento: ${codigo}\n\n` +
+          `💰 O frete fica em R$ ${(valor + (margemMsg || 0)).toFixed(2)}\n\n` +
           `*Consigo fazer por R$ ${valor.toFixed(2)} pra fecharmos hoje* 🤝\n\n` +
-          `${linhaAj}\n\n` +
-          `Formas de pagamento:\n` +
-          `PIX, crédito à vista ou parcelado por aproximação.(+ taxas)`;
+          `${linhaAj}\n` +
+          (pedagio ? `🛣️ Pedágio incluso (R$ ${pedagio.toFixed(2)}).\n` : '') +
+          `ℹ️ Valor para 1 viagem. Domingo, feriado e horário noturno podem alterar o valor.\n\n` +
+          `Formas de pagamento:\nPIX, crédito à vista ou parcelado por aproximação.(+ taxas)`
+        );
       }
 
       // ===== SALVAR =====
@@ -2550,20 +2567,17 @@
         // mensagem do WhatsApp
         const margemMsg = num(el('margemMensagem').value);
         const longa = rota.km > 120;
-        const linhasAj = r.qtdAjudantes
-          ? `👷 Com ${r.qtdAjudantes} ajudante${r.qtdAjudantes > 1 ? 's' : ''} para carga e descarga.`
-          : '👉 Apenas transporte, sem carga e descarga.';
-        el('orMensagem').value =
-          `${el('orCliente').value.trim()}, agradeço pelo contato! 😊\n\n` +
-          `📍 ${[el('orOrigem').value, ...listaParadas(), el('orDestino').value].join(' → ')}\n` +
-          `📦 ${itensTexto}\n\n` +
-          `Orçamento: ${codigo}\n\n` +
-          `💰 O frete fica em R$ ${(valor + margemMsg).toFixed(2)}\n\n` +
-          `*Consigo fazer por R$ ${valor.toFixed(2)} pra fecharmos hoje* 🤝\n\n` +
-          `${linhasAj}\n` +
-          (pedagio ? `🛣️ Pedágio incluso (R$ ${pedagio.toFixed(2)}).\n` : '') +
-          `ℹ️ Valor para 1 viagem. Domingo, feriado e horário noturno podem alterar o valor.\n\n` +
-          `Formas de pagamento:\nPIX, crédito à vista ou parcelado por aproximação.(+ taxas)`;
+        // MUDOU ex-06: usa a mesma função da mensagem do formulário
+        el('orMensagem').value = montarMensagemOrcamento({
+          cliente: el('orCliente').value.trim(),
+          trajeto: [el('orOrigem').value, ...listaParadas(), el('orDestino').value],
+          itens: itensTexto,
+          codigo,
+          valor,
+          margemMsg,
+          ajudantes: r.qtdAjudantes,
+          pedagio,
+        });
 
         el('orResumoValor').innerHTML =
           `<b style="font-size:20px; color:#2e7d32;">R$ ${valor.toFixed(2)}</b> · Cód. ${codigo}<br>` +

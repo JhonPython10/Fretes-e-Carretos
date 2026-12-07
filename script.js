@@ -237,6 +237,14 @@ function showStep(step) {
 
   currentStep = step;
 
+  // NOVO ex-03: sinais de saída só na etapa 2 normal
+  if (step === 2 && !modoContatoFinal) {
+    iniciarTimerParadoEtapa2();
+    armarVoltarCelular();
+  } else {
+    pararTimerParadoEtapa2();
+  }
+
   // NOVO s2-01: avisa o GA4 a primeira vez que o cliente chega em cada etapa
   if (EVENTOS_ETAPA_GA4[step] && !etapasAvisadasGA4.has(step)) {
     etapasAvisadasGA4.add(step);
@@ -267,6 +275,23 @@ function nextStep() {
 }
 
 function prevStep() {
+  // NOVO ex-03: no "último passo" (contato no final), Voltar volta para a revisão
+  if (modoContatoFinal && currentStep === 2) {
+    sairModoContatoFinal();
+    showStep(8);
+    return;
+  }
+
+  // NOVO ex-03: tocou em Voltar na etapa 2 sem informar o WhatsApp
+  if (ofertaSaidaPodeAparecer()) {
+    mostrarOfertaSaida('voltar_site', voltarUmaEtapa);
+    return;
+  }
+
+  voltarUmaEtapa();
+}
+
+function voltarUmaEtapa() {
   const i = ETAPAS_VISIVEIS.indexOf(currentStep);
 
   if (i > 0) {
@@ -294,8 +319,168 @@ function validarEtapa2() {
     return;
   }
 
+  // NOVO ex-03: quem deixou o contato para o final vai direto para o preço
+  if (modoContatoFinal) {
+    sairModoContatoFinal();
+    eventoGA4('contato_final_ok');
+    continuarDaRevisao();
+    return;
+  }
+
   nextStep();
 }
+
+// NOVO ex-03: contato no final, só para quem está saindo.
+// Quem dá sinal de que vai embora na etapa 2 sem informar o WhatsApp recebe
+// a oferta de montar o frete primeiro e informar o contato só no último
+// passo, antes de ver o preço. Quem preenche e segue nunca vê a oferta.
+let modoContatoFinal = false;
+
+const TEXTOS_CONTATO = {
+  normal: {
+    titulo: 'Para onde mando seu orçamento?',
+    sub:
+      'Uso seu nome e WhatsApp só para te mandar o orçamento e tirar ' +
+      'dúvidas. Não faço ligações: o orçamento vem só pelo WhatsApp.',
+    botao: 'Continuar',
+  },
+  final: {
+    titulo: 'Último passo: para onde mando seu orçamento?',
+    sub:
+      'Falta só isso para ver o seu preço e receber o orçamento no ' +
+      'WhatsApp. Não faço ligações.',
+    botao: 'Ver meu preço',
+  },
+};
+
+function aplicarTextosContato(modo) {
+  const t = TEXTOS_CONTATO[modo];
+  document.getElementById('contato-titulo').textContent = t.titulo;
+  document.getElementById('contato-sub').textContent = t.sub;
+  document.getElementById('btn-contato').textContent = t.botao;
+}
+
+function contatoPreenchido() {
+  return (
+    document.getElementById('nome').value.trim() !== '' &&
+    document.getElementById('telefone').value.trim() !== ''
+  );
+}
+
+function pularContato() {
+  eventoGA4('contato_pulou');
+  nextStep();
+}
+
+function mostrarContatoFinal() {
+  modoContatoFinal = true;
+  aplicarTextosContato('final');
+  showStep(2);
+
+  // a etapa 2 aqui é o último passo, não a "Etapa 2 de 8"
+  document.getElementById('step-indicator').innerText = 'Último passo';
+  document.getElementById('progress-fill').style.width = '95%';
+
+  eventoGA4('contato_final_visto');
+  document.getElementById(
+    document.getElementById('nome').value.trim() ? 'telefone' : 'nome',
+  ).focus();
+}
+
+function sairModoContatoFinal() {
+  modoContatoFinal = false;
+  aplicarTextosContato('normal');
+}
+
+// NOVO ex-03: sinais de saída na etapa 2 (a oferta aparece 1 vez por visita)
+// 1) tocou em Voltar no site; 2) apertou o voltar do celular;
+// 3) ficou 20 segundos sem digitar nada.
+const SEGUNDOS_PARADO_ETAPA2 = 20;
+let ofertaSaidaMostrada = false;
+let acaoDepoisDaRecusa = null;
+let timerParadoEtapa2 = null;
+let voltarCelularArmado = false;
+
+function ofertaSaidaPodeAparecer() {
+  return (
+    currentStep === 2 &&
+    !modoContatoFinal &&
+    !ofertaSaidaMostrada &&
+    document.getElementById('telefone').value.trim() === ''
+  );
+}
+
+function mostrarOfertaSaida(gatilho, depoisDaRecusa) {
+  ofertaSaidaMostrada = true;
+  acaoDepoisDaRecusa = depoisDaRecusa || null;
+  pararTimerParadoEtapa2();
+  document.getElementById('saida-oferta').hidden = false;
+  eventoGA4('saida_oferta_vista', { gatilho });
+}
+
+function fecharOfertaSaida() {
+  document.getElementById('saida-oferta').hidden = true;
+}
+
+function aceitarOfertaSaida() {
+  fecharOfertaSaida();
+  acaoDepoisDaRecusa = null;
+  eventoGA4('saida_oferta_aceita');
+  pularContato();
+}
+
+function recusarOfertaSaida() {
+  fecharOfertaSaida();
+  eventoGA4('saida_oferta_recusada');
+  const acao = acaoDepoisDaRecusa;
+  acaoDepoisDaRecusa = null;
+  if (acao) acao(); // segue o que a pessoa ia fazer (voltar ou sair)
+}
+
+function iniciarTimerParadoEtapa2() {
+  pararTimerParadoEtapa2();
+  if (ofertaSaidaMostrada) return;
+  timerParadoEtapa2 = setTimeout(() => {
+    if (ofertaSaidaPodeAparecer()) mostrarOfertaSaida('parado');
+  }, SEGUNDOS_PARADO_ETAPA2 * 1000);
+}
+
+function pararTimerParadoEtapa2() {
+  clearTimeout(timerParadoEtapa2);
+  timerParadoEtapa2 = null;
+}
+
+// Digitou algo na etapa 2: o relógio de "parado" recomeça
+['nome', 'telefone'].forEach((id) => {
+  const campo = document.getElementById(id);
+  if (campo) {
+    campo.addEventListener('input', () => {
+      if (currentStep === 2 && !modoContatoFinal) iniciarTimerParadoEtapa2();
+    });
+  }
+});
+
+// Voltar do celular: guarda 1 toque extra no histórico ao entrar na etapa 2
+function armarVoltarCelular() {
+  if (voltarCelularArmado || ofertaSaidaMostrada) return;
+  try {
+    history.pushState({ ex03: true }, '');
+    voltarCelularArmado = true;
+  } catch (erro) {
+    // navegador sem histórico: segue sem esse sinal
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (!voltarCelularArmado) return;
+  voltarCelularArmado = false;
+
+  if (ofertaSaidaPodeAparecer()) {
+    mostrarOfertaSaida('voltar_celular', () => history.back());
+  } else {
+    history.back(); // em outra etapa: o voltar funciona como antes
+  }
+});
 
 function selecionarDataIndefinida() {
   const campoData = document.getElementById('dataFrete');
@@ -663,8 +848,9 @@ function preencherResumo() {
   const telefone = document.getElementById('telefone').value;
   const data = document.getElementById('dataFrete').value;
 
-  document.getElementById('resumo-cliente').innerText =
-    `${nome} — WhatsApp: ${telefone}`;
+  document.getElementById('resumo-cliente').innerText = contatoPreenchido()
+    ? `${nome} — WhatsApp: ${telefone}`
+    : 'Você informa no último passo'; // NOVO ex-03
 
   if (dataIndefinida) {
     document.getElementById('resumo-data').innerText =
@@ -1330,8 +1516,9 @@ function preencherRevisaoCompleta() {
   const telefone = document.getElementById('telefone').value.trim();
   const data = document.getElementById('dataFrete').value;
 
-  document.getElementById('revisao-cliente').textContent =
-    `${nome} — WhatsApp: ${telefone}`;
+  document.getElementById('revisao-cliente').textContent = contatoPreenchido()
+    ? `${nome} — WhatsApp: ${telefone}`
+    : 'Você informa no último passo, antes de ver o preço'; // NOVO ex-03
 
   document.getElementById('revisao-data').textContent = dataIndefinida
     ? 'Ainda não defini a data'
@@ -1390,6 +1577,12 @@ function preencherRevisaoCompleta() {
 }
 
 function continuarDaRevisao() {
+  // NOVO ex-03: quem pulou o contato informa agora, antes de ver o preço
+  if (!contatoPreenchido()) {
+    mostrarContatoFinal();
+    return;
+  }
+
   showStep(9);
   calcularRotaAutomatica();
 }

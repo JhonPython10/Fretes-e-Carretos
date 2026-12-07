@@ -58,6 +58,18 @@
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="apple-touch-icon" href="favicon.png" />
     <link rel="stylesheet" href="style.css" />
+    <!-- NOVO ex-03: estilo da etapa de contato -->
+    <style>
+      .contato-sub { color: #3f5145; margin-top: 0; }
+      .contato-selo { color: #1f6b3a; font-weight: 600; font-size: 14px; margin: 12px 0 4px; }
+      .link-botao { display: block; margin: 10px auto 0; background: none; border: none; padding: 6px; color: #555555; font-size: 14px; text-decoration: underline; cursor: pointer; }
+      .saida-fundo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 1000; }
+      .saida-fundo[hidden] { display: none; }
+      .saida-caixa { background: #fff; width: 100%; max-width: 480px; border-radius: 16px 16px 0 0; padding: 20px 20px 24px; box-shadow: 0 -4px 20px rgba(0,0,0,.2); }
+      .saida-caixa h3 { margin: 0 0 8px; }
+      .saida-caixa p { color: #3f5145; margin: 0 0 16px; }
+      .saida-caixa .btn-primary { width: 100%; }
+    </style>
   </head>
   <body>
     <main class="app-container">
@@ -111,14 +123,20 @@
       </section>
 
       <!-- ETAPA 2 -->
+      <!-- MUDOU ex-03: texto de confiança + oferta de deixar o contato para o final (só para quem vai sair) -->
       <section class="step" id="step-2">
-        <h2>Seus dados</h2>
+        <h2 id="contato-titulo">Para onde mando seu orçamento?</h2>
 
-        <label for="nome">Nome</label>
+        <p id="contato-sub" class="contato-sub">
+          Uso seu nome e WhatsApp só para te mandar o orçamento e tirar
+          dúvidas. Não faço ligações: o orçamento vem só pelo WhatsApp.
+        </p>
+
+        <label for="nome">Seu nome</label>
         <input
           type="text"
           id="nome"
-          placeholder="Digite seu nome"
+          placeholder="Ex.: Maria"
           autocomplete="name"
         />
 
@@ -128,10 +146,12 @@
           id="telefone"
           placeholder="(71) 90000-0000"
           autocomplete="tel"
+          inputmode="tel"
         />
 
+        <p class="contato-selo">✔ Mais de 200 fretes feitos em Salvador e região</p>
+
         <p class="helper-note">
-          Usaremos seu contato para retornar sobre este orçamento.
           <a
             class="link-discreto"
             href="privacidade.html"
@@ -144,9 +164,26 @@
         <div class="nav-buttons">
           <button class="btn-secondary" onclick="prevStep()">Voltar</button>
 
-          <button class="btn-primary" onclick="validarEtapa2()">
+          <button class="btn-primary" id="btn-contato" onclick="validarEtapa2()">
             Continuar
           </button>
+        </div>
+
+        <!-- NOVO ex-03: aparece só para quem dá sinal de que vai sair sem informar o WhatsApp -->
+        <div class="saida-fundo" id="saida-oferta" hidden>
+          <div class="saida-caixa" role="dialog" aria-modal="true" aria-labelledby="saida-titulo">
+            <h3 id="saida-titulo">Prefere deixar o WhatsApp só no final?</h3>
+            <p>
+              Você monta o seu frete primeiro e informa o WhatsApp só no último
+              passo, antes de ver o preço. Não faço ligações.
+            </p>
+            <button type="button" class="btn-primary" onclick="aceitarOfertaSaida()">
+              Sim, montar o frete primeiro
+            </button>
+            <button type="button" class="link-botao" onclick="recusarOfertaSaida()">
+              Não, obrigado
+            </button>
+          </div>
         </div>
       </section>
 

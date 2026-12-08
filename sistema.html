@@ -343,6 +343,19 @@
         <label><b>Data do Serviço</b></label>
         <input type="date" id="dataServico" />
 
+        <!-- NOVO 08/12 (ex-07): horário e duração para barrar choque na agenda -->
+        <div style="display: flex; gap: 5px">
+          <div style="flex: 1">
+            <label><b>Horário</b></label>
+            <input type="time" id="horaServico" />
+          </div>
+          <div style="flex: 1">
+            <label><b>Duração prevista (h)</b></label>
+            <input type="number" id="duracaoServico" step="0.5" min="0" placeholder="auto" />
+          </div>
+        </div>
+        <div id="avisoHorario" style="font-size: 13px; margin: 2px 0 8px"></div>
+
         <label><b>Origem</b></label>
         <input id="origem" placeholder="Cidade/Bairro de origem" />
 
@@ -701,6 +714,152 @@
         return iso ? String(iso).split('-').reverse().join('/') : '-';
       }
 
+      // ===== NOVO 08/12 (ex-07): CONFLITO DE HORÁRIO NA AGENDA =====
+      // Fechado e Compromisso ocupam a agenda. Duração = campo "Duração prevista";
+      // vazio = Trânsito + Carga (rota base > ... > base + carga/descarga), mínimo 1 h.
+      const STATUS_OCUPA_AGENDA = ['Fechado', 'Compromisso'];
+      const DURACAO_MINIMA_H = 1;
+
+      function horaParaMin(h) {
+        const m = String(h || '').match(/^(\d{1,2}):(\d{2})/);
+        return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+      }
+
+      function minParaHora(min) {
+        min = Math.round(min);
+        return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+      }
+
+      function duracaoHoras(o) {
+        const d = num(o.duracaoServico);
+        if (d > 0) return d;
+        return Math.max(num(o.transito) + num(o.carga), DURACAO_MINIMA_H);
+      }
+
+      function textoDuracao(h) {
+        return (Math.round(h * 10) / 10).toString().replace('.', ',') + ' h';
+      }
+
+      // compara um frete (cand) com os outros do mesmo dia
+      function conflitosAgenda(cand, lista) {
+        const r = { doDia: [], choques: [], semHora: [], livre: null, ini: null, fim: null };
+        if (!cand.dataServico) return r;
+        r.doDia = lista
+          .filter(
+            (o) =>
+              o.id !== cand.id &&
+              STATUS_OCUPA_AGENDA.includes(o.status) &&
+              o.dataServico === cand.dataServico &&
+              !ehTeste(o),
+          )
+          .map((o) => {
+            const ini = horaParaMin(o.horaServico);
+            return { o, ini, fim: ini === null ? null : ini + duracaoHoras(o) * 60 };
+          })
+          .sort((a, b) => (a.ini ?? 9999) - (b.ini ?? 9999));
+        r.ini = horaParaMin(cand.horaServico);
+        if (r.ini !== null) r.fim = r.ini + duracaoHoras(cand) * 60;
+        r.doDia.forEach((x) => {
+          if (x.ini === null) r.semHora.push(x);
+          else if (r.ini !== null && r.ini < x.fim && x.ini < r.fim) r.choques.push(x);
+        });
+        if (r.choques.length) {
+          // primeiro horário a partir do pedido em que o frete inteiro cabe
+          const dur = r.fim - r.ini;
+          let t = r.ini;
+          let mexeu = true;
+          while (mexeu) {
+            mexeu = false;
+            r.doDia.forEach((x) => {
+              if (x.ini !== null && t < x.fim && x.ini < t + dur) {
+                t = x.fim;
+                mexeu = true;
+              }
+            });
+          }
+          r.livre = t + dur <= 24 * 60 ? t : null;
+        }
+        return r;
+      }
+
+      function linhaDoDia(x) {
+        return x.ini === null
+          ? `(sem horário) ${x.o.cliente}`
+          : `${minParaHora(x.ini)} às ${minParaHora(x.fim)} ${x.o.cliente}`;
+      }
+
+      // true = pode salvar. Barra choque; frete sem horário no mesmo dia só pede confirmação.
+      function agendaLiberada(cand, lista) {
+        const r = conflitosAgenda(cand, lista);
+        const dia = dataBR(cand.dataServico);
+        if (r.choques.length) {
+          alert(
+            `⛔ Horário ocupado em ${dia}.\n\n` +
+              `Este frete: ${minParaHora(r.ini)} às ${minParaHora(r.fim)} (${textoDuracao((r.fim - r.ini) / 60)})\n` +
+              `Choca com:\n${r.choques.map((x) => '• ' + linhaDoDia(x)).join('\n')}\n\n` +
+              (r.livre !== null
+                ? `Primeiro horário livre: ${minParaHora(r.livre)}.`
+                : 'Não cabe mais nenhum horário depois deste no dia.') +
+              '\n\nMude o horário (ou a duração prevista, se ela estiver errada) e salve de novo.',
+          );
+          return false;
+        }
+        if (r.ini === null && r.doDia.length) {
+          return confirm(
+            `Já tem ${r.doDia.length === 1 ? 'serviço' : r.doDia.length + ' serviços'} em ${dia}:\n` +
+              r.doDia.map((x) => '• ' + linhaDoDia(x)).join('\n') +
+              '\n\nVocê não pôs horário neste frete, então não dá para conferir choque. Salvar mesmo assim?',
+          );
+        }
+        if (r.semHora.length) {
+          return confirm(
+            `Em ${dia} já tem serviço sem horário anotado:\n` +
+              r.semHora.map((x) => '• ' + x.o.cliente).join('\n') +
+              '\n\nConfira se não choca. Salvar mesmo assim?',
+          );
+        }
+        return true;
+      }
+
+      // frete como está no formulário agora (para conferir a agenda)
+      function freteDoFormulario() {
+        return {
+          id: editando,
+          dataServico: el('dataServico').value,
+          horaServico: el('horaServico').value,
+          duracaoServico: el('duracaoServico').value,
+          transito: el('transito').value,
+          carga: el('carga').value,
+        };
+      }
+
+      // aviso ao vivo embaixo de Horário/Duração
+      function atualizarAvisoHorario() {
+        const aviso = el('avisoHorario');
+        if (!aviso) return;
+        const cand = freteDoFormulario();
+        el('duracaoServico').placeholder = `auto: ${textoDuracao(duracaoHoras({ ...cand, duracaoServico: '' }))}`;
+        if (!cand.dataServico) {
+          aviso.innerHTML = '';
+          return;
+        }
+        const r = conflitosAgenda(cand, lerLista());
+        let html = '';
+        if (r.choques.length) {
+          html =
+            `<div style="color:#c62828; font-weight:bold;">⛔ Choca com ${r.choques.map(linhaDoDia).join(' · ')}</div>` +
+            (r.livre !== null ? `<div style="color:#c62828;">Primeiro horário livre: <b>${minParaHora(r.livre)}</b></div>` : '');
+        } else if (r.ini !== null) {
+          html = `<div style="color:#2e7d32; font-weight:bold;">✅ Livre: ${minParaHora(r.ini)} às ${minParaHora(r.fim)}</div>`;
+        }
+        if (r.doDia.length) {
+          html += `<div style="color:#666;">Neste dia: ${r.doDia.map(linhaDoDia).join(' · ')}</div>`;
+        } else if (r.ini === null) {
+          html = '<div style="color:#666;">Nenhum serviço neste dia.</div>';
+        }
+        aviso.innerHTML = html;
+      }
+
       const CORES_STATUS = {
         Fechado: '#4caf50',
         Perdido: '#f44336',
@@ -765,6 +924,7 @@
 
       // ===== CÁLCULO =====
       function calcular() {
+        atualizarAvisoHorario(); // NOVO 08/12 (ex-07)
         let km = parseFloat(el('km').value) || 0;
         let trans = parseFloat(el('transito').value) || 0;
         let carg = parseFloat(el('carga').value) || 0;
@@ -876,6 +1036,19 @@
           return null;
         }
 
+        // NOVO 08/12 (ex-07): barra choque de horário (só quando data/hora/duração/status mudaram)
+        if (STATUS_OCUPA_AGENDA.includes(statusNovo)) {
+          const cand = freteDoFormulario();
+          const antes = posicao >= 0 ? lista[posicao] : null;
+          const mudouAgenda =
+            !antes ||
+            !STATUS_OCUPA_AGENDA.includes(antes.status) ||
+            antes.dataServico !== cand.dataServico ||
+            (antes.horaServico || '') !== cand.horaServico ||
+            duracaoHoras(antes) !== duracaoHoras(cand);
+          if (mudouAgenda && !agendaLiberada(cand, lista)) return null;
+        }
+
         let obj = {
           id: posicao >= 0 ? editando : novoId(),
           cliente: el('cliente').value || '',
@@ -887,6 +1060,8 @@
           destino: el('destino').value || '',
           paradas: paradasDoTexto(el('paradas').value).join('; '),
           dataServico: el('dataServico').value || '',
+          horaServico: el('horaServico').value || '', // NOVO 08/12 (ex-07)
+          duracaoServico: el('duracaoServico').value || '', // NOVO 08/12 (ex-07): vazio = Trânsito + Carga
           dataCriacao:
             posicao >= 0
               ? lista[posicao].dataCriacao
@@ -1017,7 +1192,7 @@
                 <hr style="border: 0; border-top: 1px solid #eee; margin: 10px 0;">
                 ${o.status === 'Compromisso' ? '' : `📍 ${o.origem || '-'} <br> ${o.paradas ? String(o.paradas).split(';').map((p) => `🔁 ${p.trim()} <br> `).join('') : ''}➡️ ${o.destino || '-'} <br>`}
                 <div style="margin-top:10px;">
-                  ${o.status === 'Compromisso' ? '🗓️' : `💰 <b>R$ ${num(o.valor).toFixed(2)}</b> |`} 📅 ${o.dataServico ? o.dataServico.split('-').reverse().join('/') : o.dataCriacao}
+                  ${o.status === 'Compromisso' ? '🗓️' : `💰 <b>R$ ${num(o.valor).toFixed(2)}</b> |`} 📅 ${o.dataServico ? o.dataServico.split('-').reverse().join('/') : o.dataCriacao}${o.horaServico ? ' 🕗 ' + o.horaServico : ''}
                 </div>
                 ${o.status === 'Perdido' ? `<div style="font-size:13px; color:#c62828; margin-top:4px;">Motivo: ${o.motivoPerda || 'não informado'}</div>` : ''}
                 ${o.codigo && o.status !== 'Compromisso' ? `<small style="color:#888;">Cód. ${o.codigo}${o.meio ? ' · ' + o.meio : ''}</small>` : ''}${o.codigoSite ? `<br><small style="color:#888;">🔗 aceite do site: ${o.codigoSite}</small>` : ''}
@@ -1093,7 +1268,8 @@
 
         // 5. Montar HTML da Agenda
         servicosAgenda.sort((a, b) =>
-          a.dataServico.localeCompare(b.dataServico),
+          a.dataServico.localeCompare(b.dataServico) ||
+          (horaParaMin(a.horaServico) ?? 9999) - (horaParaMin(b.horaServico) ?? 9999), // NOVO 08/12 (ex-07)
         );
         let agendaHtml = '';
         let dataAtual = '';
@@ -1114,16 +1290,19 @@
             </h4>`;
           }
 
+          // NOVO 08/12 (ex-07): horário na agenda
+          const iniAg = horaParaMin(o.horaServico);
+          const horaAg = iniAg === null ? '' : `🕗 <b>${minParaHora(iniAg)}–${minParaHora(iniAg + duracaoHoras(o) * 60)}</b> | `;
           if (o.status === 'Compromisso') {
             agendaHtml += `
             <div class="card" style="border-left: 4px solid #7b1fa2; background:#f3e5f5;">
-              🗓️ <b>${o.cliente}</b>
+              ${horaAg}🗓️ <b>${o.cliente}</b>
             </div>
           `;
           } else {
             agendaHtml += `
             <div class="card" style="border-left: 4px solid #1976d2;">
-              <b>${o.cliente}</b> | ${o.origem || '-'} ➡️ ${o.destino || '-'} | <b>R$ ${num(o.valor).toFixed(2)}</b>
+              ${horaAg}<b>${o.cliente}</b> | ${o.origem || '-'} ➡️ ${o.destino || '-'} | <b>R$ ${num(o.valor).toFixed(2)}</b>
             </div>
           `;
           }
@@ -1210,6 +1389,8 @@
         el('destino').value = o.destino || '';
         el('paradas').value = paradasDoTexto(o.paradas || '').join('\n');
         el('dataServico').value = o.dataServico || '';
+        el('horaServico').value = o.horaServico || ''; // NOVO 08/12 (ex-07)
+        el('duracaoServico').value = o.duracaoServico || '';
         el('km').value = o.km;
         el('transito').value = o.transito;
         el('carga').value = o.carga;
@@ -2033,7 +2214,20 @@
             alert('Data inválida. Use dd/mm/aaaa.');
             return;
           }
-          o.dataServico = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+          const dataNova = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+          // NOVO 08/12 (ex-07): horário + conferência de choque na agenda
+          const respHora = prompt('Horário de início (hh:mm). Deixe vazio se ainda não sabe:', o.horaServico || '');
+          if (respHora === null) return;
+          const h = respHora.trim().replace(/h$/i, ':00').replace('h', ':');
+          const mh = h.match(/^(\d{1,2})(?::(\d{2}))?$/);
+          if (h && (!mh || Number(mh[1]) > 23 || Number(mh[2] || 0) > 59)) {
+            alert('Horário inválido. Use hh:mm (ex.: 08:00).');
+            return;
+          }
+          const horaNova = mh ? `${mh[1].padStart(2, '0')}:${mh[2] || '00'}` : '';
+          if (!agendaLiberada({ ...o, dataServico: dataNova, horaServico: horaNova }, lista)) return;
+          o.dataServico = dataNova;
+          o.horaServico = horaNova;
         }
 
         // NOVO 02/12 (s1-08): "Não fechou" pede o motivo (cancelar = não muda nada)
@@ -2538,6 +2732,9 @@
         el('destino').value = el('orDestino').value;
         el('paradas').value = listaParadas().join('\n');
         el('dataServico').value = el('orData').value;
+        const regAnterior = orIdAtual ? lerLista().find((x) => x.id === orIdAtual) : null; // NOVO 08/12 (ex-07)
+        el('horaServico').value = (regAnterior && regAnterior.horaServico) || '';
+        el('duracaoServico').value = (regAnterior && regAnterior.duracaoServico) || '';
         el('km').value = rota.km;
         el('transito').value = rota.minutos / 60;
         el('carga').value = r.manuseio / 60;
@@ -2681,7 +2878,7 @@
       const CAMPOS_RASCUNHO = [
         'orResumo', 'orCliente', 'orTelefone', 'orCanal', 'orCodigoSite', 'orOrigem', 'orParadas', 'orLancesO', 'orAcessoO', 'orElevO',
         'orDestino', 'orLancesD', 'orAcessoD', 'orElevD', 'orAjudantes', 'orData', 'orPedagio', 'orMensagem',
-        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'horaServico', 'duracaoServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
         'margemMensagem', 'mensagemWhatsapp', 'motivoPerda', 'motivoOutro',
       ];
@@ -2744,7 +2941,7 @@
       // volta os campos para o valor inicial da página (ex.: Hora Pai 40, Hora Jhon 35)
       // e sai do modo edição. Não apaga nenhum registro salvo.
       const CAMPOS_FORMULARIO = [
-        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
+        'cliente', 'telefone', 'status', 'canal', 'dataServico', 'horaServico', 'duracaoServico', 'origem', 'paradas', 'destino', 'km', 'transito', 'carga',
         'horaPai', 'horaJhon', 'ajudantes', 'valorAjudante', 'ajudanteJhon', 'margem', 'custosAdicionais',
         'mensagemWhatsapp', 'motivoPerda', 'motivoOutro',
       ];
@@ -2780,6 +2977,12 @@
 
       // Inicialização
       restaurarRascunho();
+      // NOVO 08/12 (ex-07): aviso de horário ao vivo
+      ['dataServico', 'horaServico', 'duracaoServico', 'transito', 'carga', 'status'].forEach((id) => {
+        el(id).addEventListener('input', atualizarAvisoHorario);
+        el(id).addEventListener('change', atualizarAvisoHorario);
+      });
+      atualizarAvisoHorario();
       listar();
       enviarFila();
     </script>

@@ -347,7 +347,7 @@
         <div style="display: flex; gap: 5px">
           <div style="flex: 1">
             <label><b>Horário</b></label>
-            <input type="time" id="horaServico" />
+            <select id="horaServico"><option value="">Sem horário</option></select>
           </div>
           <div style="flex: 1">
             <label><b>Duração prevista (h)</b></label>
@@ -734,6 +734,19 @@
         const d = num(o.duracaoServico);
         if (d > 0) return d;
         return Math.max(num(o.transito) + num(o.carga), DURACAO_MINIMA_H);
+      }
+
+      // MUDOU 08/12 (ex-07b): horário é lista (05:00 a 22:00, de 30 em 30 min), sem o relógio do celular
+      (function montarListaHorarios() {
+        const s = el('horaServico');
+        for (let m = 5 * 60; m <= 22 * 60; m += 30) s.add(new Option(minParaHora(m), minParaHora(m)));
+      })();
+
+      // põe o horário na lista; horário fora da lista (ex.: 08:15 antigo) entra como opção
+      function definirHora(v) {
+        const s = el('horaServico');
+        if (v && ![...s.options].some((o) => o.value === v)) s.add(new Option(v, v));
+        s.value = v || '';
       }
 
       function textoDuracao(h) {
@@ -1389,7 +1402,7 @@
         el('destino').value = o.destino || '';
         el('paradas').value = paradasDoTexto(o.paradas || '').join('\n');
         el('dataServico').value = o.dataServico || '';
-        el('horaServico').value = o.horaServico || ''; // NOVO 08/12 (ex-07)
+        definirHora(o.horaServico); // NOVO 08/12 (ex-07)
         el('duracaoServico').value = o.duracaoServico || '';
         el('km').value = o.km;
         el('transito').value = o.transito;
@@ -2733,7 +2746,7 @@
         el('paradas').value = listaParadas().join('\n');
         el('dataServico').value = el('orData').value;
         const regAnterior = orIdAtual ? lerLista().find((x) => x.id === orIdAtual) : null; // NOVO 08/12 (ex-07)
-        el('horaServico').value = (regAnterior && regAnterior.horaServico) || '';
+        definirHora(regAnterior && regAnterior.horaServico);
         el('duracaoServico').value = (regAnterior && regAnterior.duracaoServico) || '';
         el('km').value = rota.km;
         el('transito').value = rota.minutos / 60;
@@ -2922,6 +2935,7 @@
           const c = el(id);
           if (!c) return;
           if (c.type === 'checkbox') c.checked = !!v;
+          else if (id === 'horaServico') definirHora(v); // MUDOU 08/12 (ex-07b)
           else c.value = v;
         });
         itensRapido = Array.isArray(r.itensRapido) ? r.itensRapido : [];
@@ -2961,6 +2975,7 @@
         editando = null;
         el('resultado').innerHTML = '';
         mostrarMotivo(); // NOVO 02/12
+        atualizarAvisoHorario(); // NOVO 08/12 (ex-07b): some o "Livre/Choca" antigo
         guardarRascunho();
         window.scrollTo({ top: el('cliente').offsetTop - 80, behavior: 'smooth' });
       }
